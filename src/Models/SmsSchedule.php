@@ -6,6 +6,7 @@ namespace Rayo\SmsSdk\Models;
 
 use DateTimeImmutable;
 use DateTimeInterface;
+use DateTimeZone;
 use JsonSerializable;
 use Rayo\SmsSdk\Exceptions\RayoException;
 
@@ -193,11 +194,16 @@ class SmsSchedule implements JsonSerializable
     private static function normalizeDateTime($value, string $field): string
     {
         if ($value instanceof DateTimeInterface) {
-            $format = $value->format('u') === '000000'
+            $normalized = DateTimeImmutable::createFromInterface($value);
+            if ($normalized->getOffset() % 60 !== 0) {
+                $normalized = $normalized->setTimezone(new DateTimeZone('UTC'));
+            }
+
+            $format = $normalized->format('u') === '000000'
                 ? DateTimeInterface::ATOM
                 : 'Y-m-d\TH:i:s.uP';
 
-            return $value->format($format);
+            return $normalized->format($format);
         }
 
         if (!is_string($value)) {

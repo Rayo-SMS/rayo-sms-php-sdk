@@ -163,6 +163,16 @@ class ModelsTest extends TestCase
         SmsSchedule::oneOff('2026-12-13T11:34:29+02:60');
     }
 
+    public function testScheduleConvertsSecondLevelObjectOffsetsToUtc(): void
+    {
+        $date = new DateTimeImmutable('2026-12-13T11:34:29+02:00:30');
+
+        $schedule = SmsSchedule::oneOff($date);
+
+        $this->assertSame('2026-12-13T09:33:59+00:00', $schedule->getStartsAt());
+        $this->assertSame($date->getTimestamp(), (new DateTimeImmutable($schedule->getStartsAt()))->getTimestamp());
+    }
+
     public function testSmsRequestRejectsRemovedScheduledAtField(): void
     {
         $this->expectException(RayoException::class);
