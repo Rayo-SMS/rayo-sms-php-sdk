@@ -17,6 +17,7 @@ use Rayo\SmsSdk\Models\DeleteScheduleResponse;
 use Rayo\SmsSdk\Models\DeliveryStatus;
 use Rayo\SmsSdk\Models\SmsDeliveryStatusItem;
 use Rayo\SmsSdk\Models\SmsRequest;
+use Rayo\SmsSdk\Models\SmsSchedule;
 use Rayo\SmsSdk\Models\SmsResponse;
 
 class ClientTest extends TestCase
@@ -173,7 +174,7 @@ class ClientTest extends TestCase
         ], $sentBody);
     }
 
-    public function testSendSmsWithModelAndScheduledAt(): void
+    public function testSendSmsWithModelAndRecurringSchedule(): void
     {
         $history = [];
         $scheduledTime = new DateTimeImmutable('2026-12-13T11:34:29+02:00');
@@ -202,7 +203,12 @@ class ClientTest extends TestCase
             false,
             true,
             true,
-            $scheduledTime
+            SmsSchedule::recurring(
+                'cron(30 9 ? * MON-FRI *)',
+                'Europe/Athens',
+                $scheduledTime,
+                new DateTimeImmutable('2027-03-01T09:30:00+02:00')
+            )
         );
 
         $response = $client->sendSms($smsRequest);
@@ -215,7 +221,13 @@ class ClientTest extends TestCase
         $sentBody = json_decode((string) $history[0]['request']->getBody(), true);
         $this->assertSame('306900000001;306900000002', $sentBody['toMobileNumber']);
         $this->assertSame('VIP Customers;Newsletter', $sentBody['toGroup']);
-        $this->assertSame('2026-12-13T11:34:29+02:00', $sentBody['scheduledAt']);
+        $this->assertSame([
+            'type' => 'recurring',
+            'startsAt' => '2026-12-13T11:34:29+02:00',
+            'expression' => 'cron(30 9 ? * MON-FRI *)',
+            'timezone' => 'Europe/Athens',
+            'endsAt' => '2027-03-01T09:30:00+02:00',
+        ], $sentBody['schedule']);
     }
 
     public function testGetBalance(): void

@@ -1,6 +1,6 @@
 # Rayo SMS PHP SDK
 
-Official PHP SDK for the Rayo SMS Gateway API. Easily integrate Web-to-SMS functionality, schedule SMS deliveries, fetch account credit balances, track delivery statuses, and verify webhook callbacks in your PHP applications.
+Official PHP SDK for the Rayo SMS Gateway API. Easily integrate Web-to-SMS functionality, schedule one-off or recurring SMS deliveries, fetch account credit balances, track delivery statuses, and verify webhook callbacks in your PHP applications.
 
 ## Requirements
 
@@ -106,15 +106,18 @@ $response = $client->sendSms($request);
 
 ---
 
-### 2. Scheduling an SMS for Future Delivery (`POST /v1/send_sms`)
+### 2. Scheduling One-Off or Recurring SMS Delivery (`POST /v1/send_sms`)
 
-Provide `scheduledAt` as an ISO-8601 string with timezone offset (or a `DateTimeInterface` instance when using `SmsRequest`). The scheduled time must be **more than 5 minutes in the future**.
+Pass a `schedule` object instead of the removed `scheduledAt` field. The schedule starts at least five minutes in the future.
+
+#### One-Off Schedule
 
 ```php
 use DateTimeImmutable;
 use Rayo\SmsSdk\Models\SmsRequest;
+use Rayo\SmsSdk\Models\SmsSchedule;
 
-$scheduledAt = new DateTimeImmutable('+2 hours');
+$schedule = SmsSchedule::oneOff(new DateTimeImmutable('+2 hours'));
 
 $response = $client->sendSms(new SmsRequest(
     'MYBRAND',
@@ -125,7 +128,7 @@ $response = $client->sendSms(new SmsRequest(
     true,
     false,
     true,
-    $scheduledAt
+    $schedule
 ));
 
 if ($response->isScheduled()) {
@@ -133,11 +136,45 @@ if ($response->isScheduled()) {
 }
 ```
 
+For recurring delivery, provide a `cron(...)` or `rate(...)` expression, an IANA time zone, a start date, and an optional end date:
+
+```php
+use Rayo\SmsSdk\Models\SmsSchedule;
+
+$schedule = SmsSchedule::recurring(
+    'cron(30 9 ? * MON-FRI *)',
+    'Europe/Athens',
+    new DateTimeImmutable('2026-12-01T09:30:00+02:00'),
+    new DateTimeImmutable('2027-03-01T09:30:00+02:00')
+);
+
+$response = $client->sendSms([
+    'fromLabel'      => 'MYBRAND',
+    'toMobileNumber' => '306912345678',
+    'smsBody'        => 'Your weekday update.',
+    'schedule'       => $schedule,
+]);
+```
+
+You can pass an array instead of an `SmsSchedule`, using the same API field names:
+
+```php
+'schedule' => [
+    'type'       => 'recurring',
+    'expression' => 'rate(2 hours)',
+    'timezone'   => 'Europe/Athens',
+    'startsAt'   => '2026-12-01T09:30:00+02:00',
+    'endsAt'     => '2026-12-15T09:30:00+02:00',
+]
+```
+
+For `cron(...)`, the fields are minute, hour, day-of-month, month, day-of-week, and year. Use `?` for exactly one of day-of-month or day-of-week. Examples include `cron(30 9 * * ? *)` for every day at 09:30, `cron(30 9 ? * MON-FRI *)` for weekdays, and `rate(2 hours)` for a fixed interval. Date-time values must include an offset.
+
 ---
 
 ### 3. Deleting a Scheduled SMS (`DELETE /v1/sms_request_schedules/{id}`)
 
-Cancel a scheduled SMS delivery before it fires using the `smsRequestScheduleId` returned when the schedule was created:
+Delete a one-off or recurring schedule using the `smsRequestScheduleId` returned when the schedule was created. Deletion is allowed only while the schedule has no delivery history:
 
 ```php
 $deleteResponse = $client->deleteSchedule('e0b107da-669a-40f5-b4d0-24fc70409307');

@@ -75,6 +75,7 @@ docker run --rm --network host -u "$(id -u):$(id -g)" -v "$(pwd):/app" -w /app c
 │   │   ├── DeliveryStatus.php             # Delivery status constants & helpers
 │   │   ├── SmsDeliveryStatusItem.php      # GET /v1/check_status item model
 │   │   ├── SmsRequest.php                 # POST /v1/send_sms request payload model
+│   │   ├── SmsSchedule.php                # One-off and recurring schedule value object
 │   │   └── SmsResponse.php                # POST /v1/send_sms response model
 │   └── Webhooks/
 │       └── WebhookSignatureVerifier.php   # HMAC-SHA256 webhook signature verifier
