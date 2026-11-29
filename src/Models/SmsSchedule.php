@@ -204,9 +204,10 @@ class SmsSchedule implements JsonSerializable
         }
 
         $trimmed = trim($value);
-        if ($trimmed === '' || !preg_match('/(?:Z|[+-]\d{2}:\d{2})\z/i', $trimmed)) {
+        $rfc3339Pattern = '/\A\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})\z/';
+        if ($trimmed === '' || !preg_match($rfc3339Pattern, $trimmed)) {
             throw new RayoException(sprintf(
-                "The schedule '%s' field must include a timezone offset.",
+                "The schedule '%s' field must be a valid RFC 3339 date-time.",
                 $field
             ));
         }
@@ -215,7 +216,7 @@ class SmsSchedule implements JsonSerializable
             new DateTimeImmutable($trimmed);
         } catch (\Exception $exception) {
             throw new RayoException(
-                sprintf("The schedule '%s' field must be a valid ISO-8601 date-time.", $field),
+                sprintf("The schedule '%s' field must be a valid RFC 3339 date-time.", $field),
                 0,
                 $exception
             );
@@ -224,7 +225,7 @@ class SmsSchedule implements JsonSerializable
         $errors = DateTimeImmutable::getLastErrors();
         if ($errors !== false && ($errors['warning_count'] > 0 || $errors['error_count'] > 0)) {
             throw new RayoException(sprintf(
-                "The schedule '%s' field must be a valid ISO-8601 date-time.",
+                "The schedule '%s' field must be a valid RFC 3339 date-time.",
                 $field
             ));
         }

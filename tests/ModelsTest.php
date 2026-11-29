@@ -112,6 +112,27 @@ class ModelsTest extends TestCase
         ]);
     }
 
+    public function testOneOffScheduleRejectsNaturalLanguageStart(): void
+    {
+        $this->expectException(RayoException::class);
+        $this->expectExceptionMessage("The schedule 'startsAt' field must be a valid RFC 3339 date-time.");
+
+        SmsSchedule::oneOff('tomorrow +02:00');
+    }
+
+    public function testRecurringScheduleRejectsNaturalLanguageEnd(): void
+    {
+        $this->expectException(RayoException::class);
+        $this->expectExceptionMessage("The schedule 'endsAt' field must be a valid RFC 3339 date-time.");
+
+        SmsSchedule::recurring(
+            'rate(1 day)',
+            'Europe/Athens',
+            '2026-12-13T11:34:29+02:00',
+            'next month +02:00'
+        );
+    }
+
     public function testSmsRequestRejectsRemovedScheduledAtField(): void
     {
         $this->expectException(RayoException::class);
