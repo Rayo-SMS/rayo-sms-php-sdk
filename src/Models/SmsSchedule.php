@@ -193,7 +193,11 @@ class SmsSchedule implements JsonSerializable
     private static function normalizeDateTime($value, string $field): string
     {
         if ($value instanceof DateTimeInterface) {
-            return $value->format(DateTimeInterface::ATOM);
+            $format = $value->format('u') === '000000'
+                ? DateTimeInterface::ATOM
+                : 'Y-m-d\TH:i:s.uP';
+
+            return $value->format($format);
         }
 
         if (!is_string($value)) {
@@ -204,7 +208,9 @@ class SmsSchedule implements JsonSerializable
         }
 
         $trimmed = trim($value);
-        $rfc3339Pattern = '/\A\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})\z/';
+        $rfc3339Pattern = '/\A\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])'
+            . 'T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?'
+            . '(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)\z/';
         if ($trimmed === '' || !preg_match($rfc3339Pattern, $trimmed)) {
             throw new RayoException(sprintf(
                 "The schedule '%s' field must be a valid RFC 3339 date-time.",

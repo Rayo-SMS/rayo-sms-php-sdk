@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Rayo\SmsSdk\Tests;
 
+use DateTimeImmutable;
 use PHPUnit\Framework\TestCase;
 use Rayo\SmsSdk\Exceptions\RayoException;
 use Rayo\SmsSdk\Models\BalanceResponse;
@@ -131,6 +132,35 @@ class ModelsTest extends TestCase
             '2026-12-13T11:34:29+02:00',
             'next month +02:00'
         );
+    }
+
+    public function testRecurringSchedulePreservesDateObjectMicroseconds(): void
+    {
+        $schedule = SmsSchedule::recurring(
+            'rate(1 day)',
+            'Europe/Athens',
+            new DateTimeImmutable('2026-12-13T11:34:29.100000+02:00'),
+            new DateTimeImmutable('2026-12-13T11:34:29.900000+02:00')
+        );
+
+        $this->assertSame('2026-12-13T11:34:29.100000+02:00', $schedule->getStartsAt());
+        $this->assertSame('2026-12-13T11:34:29.900000+02:00', $schedule->getEndsAt());
+    }
+
+    public function testScheduleRejectsInvalidOffsetHour(): void
+    {
+        $this->expectException(RayoException::class);
+        $this->expectExceptionMessage("The schedule 'startsAt' field must be a valid RFC 3339 date-time.");
+
+        SmsSchedule::oneOff('2026-12-13T11:34:29+24:00');
+    }
+
+    public function testScheduleRejectsInvalidOffsetMinute(): void
+    {
+        $this->expectException(RayoException::class);
+        $this->expectExceptionMessage("The schedule 'startsAt' field must be a valid RFC 3339 date-time.");
+
+        SmsSchedule::oneOff('2026-12-13T11:34:29+02:60');
     }
 
     public function testSmsRequestRejectsRemovedScheduledAtField(): void
