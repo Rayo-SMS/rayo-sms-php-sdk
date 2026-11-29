@@ -102,7 +102,7 @@ class Client
      * @param SmsRequest|array<string, mixed> $payload SmsRequest model or associative array with keys:
      *                                                 fromLabel, smsBody, toMobileNumber, toGroup,
      *                                                 clientRequestId, callbackWhenProcessedFlag,
-     *                                                 simulateSendFlag, concatFlag, scheduledAt
+     *                                                 simulateSendFlag, concatFlag, schedule
      * @return SmsResponse
      * @throws RayoException
      */
@@ -211,7 +211,8 @@ class Client
     }
 
     /**
-     * Delete a scheduled SMS request before it fires (`DELETE /v1/sms_request_schedules/{id}`).
+     * Delete a scheduled SMS request that has no delivery history
+     * (`DELETE /v1/sms_request_schedules/{id}`).
      *
      * @param string $scheduleId Identifier returned as `smsRequestScheduleId` when the SMS was scheduled.
      * @return DeleteScheduleResponse

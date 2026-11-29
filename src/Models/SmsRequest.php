@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Rayo\SmsSdk\Models;
 
-use DateTimeInterface;
 use JsonSerializable;
 use Rayo\SmsSdk\Exceptions\RayoException;
 
@@ -20,12 +19,12 @@ class SmsRequest implements JsonSerializable
     private ?bool $callbackWhenProcessedFlag;
     private ?bool $simulateSendFlag;
     private ?bool $concatFlag;
-    private ?string $scheduledAt;
+    private ?SmsSchedule $schedule;
 
     /**
      * @param string|string[]|null $toMobileNumber
      * @param string|string[]|null $toGroup
-     * @param DateTimeInterface|string|null $scheduledAt
+     * @param SmsSchedule|array<string, mixed>|null $schedule
      * @throws RayoException
      */
     public function __construct(
@@ -37,7 +36,7 @@ class SmsRequest implements JsonSerializable
         ?bool $callbackWhenProcessedFlag = null,
         ?bool $simulateSendFlag = null,
         ?bool $concatFlag = null,
-        $scheduledAt = null
+        $schedule = null
     ) {
         $this->fromLabel = trim($fromLabel);
         $this->smsBody = $smsBody;
@@ -47,7 +46,7 @@ class SmsRequest implements JsonSerializable
         $this->callbackWhenProcessedFlag = $callbackWhenProcessedFlag;
         $this->simulateSendFlag = $simulateSendFlag;
         $this->concatFlag = $concatFlag;
-        $this->scheduledAt = self::normalizeScheduledAt($scheduledAt);
+        $this->schedule = self::normalizeSchedule($schedule);
 
         $this->validate();
     }
@@ -58,6 +57,10 @@ class SmsRequest implements JsonSerializable
      */
     public static function fromArray(array $data): self
     {
+        if (array_key_exists('scheduledAt', $data)) {
+            throw new RayoException("The 'scheduledAt' field is no longer supported. Use the 'schedule' field.");
+        }
+
         $fromLabel = isset($data['fromLabel']) ? (string) $data['fromLabel'] : '';
         $smsBody = isset($data['smsBody']) ? (string) $data['smsBody'] : '';
 
@@ -70,7 +73,7 @@ class SmsRequest implements JsonSerializable
             isset($data['callbackWhenProcessedFlag']) ? self::assertBool($data['callbackWhenProcessedFlag'], 'callbackWhenProcessedFlag') : null,
             isset($data['simulateSendFlag']) ? self::assertBool($data['simulateSendFlag'], 'simulateSendFlag') : null,
             isset($data['concatFlag']) ? self::assertBool($data['concatFlag'], 'concatFlag') : null,
-            $data['scheduledAt'] ?? null
+            $data['schedule'] ?? null
         );
     }
 
@@ -146,9 +149,9 @@ class SmsRequest implements JsonSerializable
         return $this->concatFlag;
     }
 
-    public function getScheduledAt(): ?string
+    public function getSchedule(): ?SmsSchedule
     {
-        return $this->scheduledAt;
+        return $this->schedule;
     }
 
     /**
@@ -185,8 +188,8 @@ class SmsRequest implements JsonSerializable
             $payload['concatFlag'] = $this->concatFlag;
         }
 
-        if ($this->scheduledAt !== null && $this->scheduledAt !== '') {
-            $payload['scheduledAt'] = $this->scheduledAt;
+        if ($this->schedule !== null) {
+            $payload['schedule'] = $this->schedule->toArray();
         }
 
         return $payload;
@@ -254,25 +257,24 @@ class SmsRequest implements JsonSerializable
     }
 
     /**
-     * @param mixed $scheduledAt
+     * @param mixed $schedule
      * @throws RayoException
      */
-    private static function normalizeScheduledAt($scheduledAt): ?string
+    private static function normalizeSchedule($schedule): ?SmsSchedule
     {
-        if ($scheduledAt === null) {
+        if ($schedule === null) {
             return null;
         }
 
-        if ($scheduledAt instanceof DateTimeInterface) {
-            return $scheduledAt->format(DateTimeInterface::ATOM);
+        if ($schedule instanceof SmsSchedule) {
+            return $schedule;
         }
 
-        if (is_string($scheduledAt)) {
-            $trimmed = trim($scheduledAt);
-            return $trimmed === '' ? null : $trimmed;
+        if (is_array($schedule)) {
+            return SmsSchedule::fromArray($schedule);
         }
 
-        throw new RayoException("The 'scheduledAt' field must be an ISO-8601 string or DateTimeInterface.");
+        throw new RayoException("The 'schedule' field must be an SmsSchedule or an associative array.");
     }
 
     /**

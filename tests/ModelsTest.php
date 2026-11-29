@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Rayo\SmsSdk\Tests;
 
+use DateTimeImmutable;
 use PHPUnit\Framework\TestCase;
 use Rayo\SmsSdk\Exceptions\RayoException;
 use Rayo\SmsSdk\Models\BalanceResponse;
@@ -12,6 +13,7 @@ use Rayo\SmsSdk\Models\DeleteScheduleResponse;
 use Rayo\SmsSdk\Models\DeliveryStatus;
 use Rayo\SmsSdk\Models\SmsDeliveryStatusItem;
 use Rayo\SmsSdk\Models\SmsRequest;
+use Rayo\SmsSdk\Models\SmsSchedule;
 use Rayo\SmsSdk\Models\SmsResponse;
 
 class ModelsTest extends TestCase
@@ -63,6 +65,125 @@ class ModelsTest extends TestCase
             'smsBody'   => 'Hello Group!',
             'toGroup'   => 'High Valued Customers;Promotion Customers',
         ], $request->toArray());
+    }
+
+    public function testSmsRequestSerializesOneOffSchedule(): void
+    {
+        $request = SmsRequest::fromArray([
+            'fromLabel' => 'SENDER',
+            'smsBody' => 'Scheduled message',
+            'toMobileNumber' => '306900000001',
+            'schedule' => [
+                'type' => 'one_off',
+                'startsAt' => '2026-12-13T11:34:29+02:00',
+            ],
+        ]);
+
+        $this->assertInstanceOf(SmsSchedule::class, $request->getSchedule());
+        $this->assertSame([
+            'type' => 'one_off',
+            'startsAt' => '2026-12-13T11:34:29+02:00',
+        ], $request->getSchedule()->toArray());
+        $this->assertSame($request->getSchedule()->toArray(), $request->toArray()['schedule']);
+    }
+
+    public function testRecurringScheduleRejectsEndBeforeStart(): void
+    {
+        $this->expectException(RayoException::class);
+        $this->expectExceptionMessage("The schedule 'endsAt' field must be after 'startsAt'.");
+
+        SmsSchedule::recurring(
+            'rate(2 hours)',
+            'Europe/Athens',
+            '2026-12-13T11:34:29+02:00',
+            '2026-12-13T10:34:29+02:00'
+        );
+    }
+
+    public function testOneOffScheduleRejectsRecurringFields(): void
+    {
+        $this->expectException(RayoException::class);
+        $this->expectExceptionMessage('Unexpected schedule fields: expression, timezone.');
+
+        SmsSchedule::fromArray([
+            'type' => 'one_off',
+            'startsAt' => '2026-12-13T11:34:29+02:00',
+            'expression' => 'rate(1 day)',
+            'timezone' => 'UTC',
+        ]);
+    }
+
+    public function testOneOffScheduleRejectsNaturalLanguageStart(): void
+    {
+        $this->expectException(RayoException::class);
+        $this->expectExceptionMessage("The schedule 'startsAt' field must be a valid RFC 3339 date-time.");
+
+        SmsSchedule::oneOff('tomorrow +02:00');
+    }
+
+    public function testRecurringScheduleRejectsNaturalLanguageEnd(): void
+    {
+        $this->expectException(RayoException::class);
+        $this->expectExceptionMessage("The schedule 'endsAt' field must be a valid RFC 3339 date-time.");
+
+        SmsSchedule::recurring(
+            'rate(1 day)',
+            'Europe/Athens',
+            '2026-12-13T11:34:29+02:00',
+            'next month +02:00'
+        );
+    }
+
+    public function testRecurringSchedulePreservesDateObjectMicroseconds(): void
+    {
+        $schedule = SmsSchedule::recurring(
+            'rate(1 day)',
+            'Europe/Athens',
+            new DateTimeImmutable('2026-12-13T11:34:29.100000+02:00'),
+            new DateTimeImmutable('2026-12-13T11:34:29.900000+02:00')
+        );
+
+        $this->assertSame('2026-12-13T11:34:29.100000+02:00', $schedule->getStartsAt());
+        $this->assertSame('2026-12-13T11:34:29.900000+02:00', $schedule->getEndsAt());
+    }
+
+    public function testScheduleRejectsInvalidOffsetHour(): void
+    {
+        $this->expectException(RayoException::class);
+        $this->expectExceptionMessage("The schedule 'startsAt' field must be a valid RFC 3339 date-time.");
+
+        SmsSchedule::oneOff('2026-12-13T11:34:29+24:00');
+    }
+
+    public function testScheduleRejectsInvalidOffsetMinute(): void
+    {
+        $this->expectException(RayoException::class);
+        $this->expectExceptionMessage("The schedule 'startsAt' field must be a valid RFC 3339 date-time.");
+
+        SmsSchedule::oneOff('2026-12-13T11:34:29+02:60');
+    }
+
+    public function testScheduleConvertsSecondLevelObjectOffsetsToUtc(): void
+    {
+        $date = new DateTimeImmutable('2026-12-13T11:34:29+02:00:30');
+
+        $schedule = SmsSchedule::oneOff($date);
+
+        $this->assertSame('2026-12-13T09:33:59+00:00', $schedule->getStartsAt());
+        $this->assertSame($date->getTimestamp(), (new DateTimeImmutable($schedule->getStartsAt()))->getTimestamp());
+    }
+
+    public function testSmsRequestRejectsRemovedScheduledAtField(): void
+    {
+        $this->expectException(RayoException::class);
+        $this->expectExceptionMessage("The 'scheduledAt' field is no longer supported. Use the 'schedule' field.");
+
+        SmsRequest::fromArray([
+            'fromLabel' => 'SENDER',
+            'smsBody' => 'Scheduled message',
+            'toMobileNumber' => '306900000001',
+            'scheduledAt' => '2026-12-13T11:34:29+02:00',
+        ]);
     }
 
     public function testDeliveryStatusConstantsAndFinalCheck(): void
