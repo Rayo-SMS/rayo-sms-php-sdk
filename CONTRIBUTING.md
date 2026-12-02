@@ -74,6 +74,7 @@ docker run --rm --network host -u "$(id -u):$(id -g)" -v "$(pwd):/app" -w /app c
 │   │   ├── DeleteScheduleResponse.php     # DELETE /v1/sms_request_schedules/{id} response model
 │   │   ├── DeliveryStatus.php             # Delivery status constants & helpers
 │   │   ├── SmsDeliveryStatusItem.php      # GET /v1/check_status item model
+│   │   ├── ScheduleStateChangeResponse.php # PUT /v1/sms_request_schedules/{id}/disable|enable response model
 │   │   ├── SmsRequest.php                 # POST /v1/send_sms request payload model
 │   │   ├── SmsSchedule.php                # One-off and recurring schedule value object
 │   │   └── SmsResponse.php                # POST /v1/send_sms response model
