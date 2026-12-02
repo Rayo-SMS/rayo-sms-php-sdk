@@ -1,6 +1,6 @@
 # Rayo SMS PHP SDK
 
-Official PHP SDK for the Rayo SMS Gateway API. Easily integrate Web-to-SMS functionality, schedule one-off or recurring SMS deliveries, fetch account credit balances, track delivery statuses, and verify webhook callbacks in your PHP applications.
+Official PHP SDK for the Rayo SMS Gateway API. Easily integrate Web-to-SMS functionality, schedule one-off or recurring SMS deliveries, disable, enable, or delete schedules, fetch account credit balances, track delivery statuses, and verify webhook callbacks in your PHP applications.
 
 ## Requirements
 
@@ -186,7 +186,27 @@ if ($deleteResponse->isSuccess()) {
 
 ---
 
-### 4. Checking Account Balance (`GET /v1/balance_in_credits`)
+### 4. Disabling and Enabling a Scheduled SMS (`PUT /v1/sms_request_schedules/{id}/disable|enable`)
+
+Pause a schedule without losing its delivery history, then resume it later. Only an `active` schedule can be disabled, and only a `disabled` schedule can be enabled:
+
+```php
+$scheduleId = 'e0b107da-669a-40f5-b4d0-24fc70409307';
+
+$disabled = $client->disableSchedule($scheduleId);
+echo 'State: ' . $disabled->getSmsRequestScheduleState() . PHP_EOL; // "disabled"
+
+$enabled = $client->enableSchedule($scheduleId);
+if ($enabled->isExpired()) {
+    // A recurring schedule whose endsAt passed while it was disabled moves to "expired" instead of "active"
+}
+```
+
+Both methods return a `ScheduleStateChangeResponse` with `getSmsRequestScheduleState()` set to `ScheduleStateChangeResponse::STATE_ACTIVE`, `STATE_DISABLED`, or `STATE_EXPIRED`. A one-off schedule cannot be enabled after its start time has passed, and if your account has to submit company details, they must be confirmed before you can enable a schedule. Refused state changes throw a `RayoException` with HTTP status `422`.
+
+---
+
+### 5. Checking Account Balance (`GET /v1/balance_in_credits`)
 
 Retrieve your remaining balance in credits:
 
@@ -199,7 +219,7 @@ echo 'Remaining Credits: ' . $balance->getCredits() . PHP_EOL;
 
 ---
 
-### 5. Checking SMS Delivery Status (`GET /v1/check_status`)
+### 6. Checking SMS Delivery Status (`GET /v1/check_status`)
 
 Query the delivery status of all outgoing messages belonging to an SMS request by **either** `smsServerRequestId` **or** `clientRequestId` (not both):
 
@@ -242,7 +262,7 @@ foreach ($deliveries as $item) {
 
 ---
 
-### 6. Verifying Webhook Delivery Callbacks
+### 7. Verifying Webhook Delivery Callbacks
 
 When `callbackWhenProcessedFlag` is set to `true` and a Callback URL is configured under **Actions -> Settings -> Callbacks API**, the server sends signed `GET` or `POST` webhook requests to your endpoint.
 
