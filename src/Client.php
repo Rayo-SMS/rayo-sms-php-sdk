@@ -11,6 +11,7 @@ use GuzzleHttp\Exception\RequestException;
 use Rayo\SmsSdk\Exceptions\RayoException;
 use Rayo\SmsSdk\Models\BalanceResponse;
 use Rayo\SmsSdk\Models\DeleteScheduleResponse;
+use Rayo\SmsSdk\Models\ScheduleStateChangeResponse;
 use Rayo\SmsSdk\Models\SmsDeliveryStatusItem;
 use Rayo\SmsSdk\Models\SmsRequest;
 use Rayo\SmsSdk\Models\SmsResponse;
@@ -220,12 +221,7 @@ class Client
      */
     public function deleteSchedule(string $scheduleId): DeleteScheduleResponse
     {
-        $trimmedId = trim($scheduleId);
-        if ($trimmedId === '') {
-            throw new RayoException('Schedule ID cannot be empty.');
-        }
-
-        $data = $this->request('DELETE', 'sms_request_schedules/' . rawurlencode($trimmedId));
+        $data = $this->request('DELETE', self::schedulePath($scheduleId));
 
         return DeleteScheduleResponse::fromArray($data);
     }
@@ -238,6 +234,72 @@ class Client
     public function deleteSmsRequestSchedule(string $scheduleId): DeleteScheduleResponse
     {
         return $this->deleteSchedule($scheduleId);
+    }
+
+    /**
+     * Disable an active schedule so that no SMS is sent on its behalf until it is enabled again
+     * (`PUT /v1/sms_request_schedules/{id}/disable`).
+     *
+     * @param string $scheduleId Identifier returned as `smsRequestScheduleId` when the SMS was scheduled.
+     * @return ScheduleStateChangeResponse
+     * @throws RayoException
+     */
+    public function disableSchedule(string $scheduleId): ScheduleStateChangeResponse
+    {
+        $data = $this->request('PUT', self::schedulePath($scheduleId) . '/disable');
+
+        return ScheduleStateChangeResponse::fromArray($data);
+    }
+
+    /**
+     * Alias for disableSchedule() matching the OpenAPI operationId.
+     *
+     * @throws RayoException
+     */
+    public function disableSmsRequestSchedule(string $scheduleId): ScheduleStateChangeResponse
+    {
+        return $this->disableSchedule($scheduleId);
+    }
+
+    /**
+     * Enable a disabled schedule so that deliveries resume on its next scheduled time
+     * (`PUT /v1/sms_request_schedules/{id}/enable`).
+     *
+     * A recurring schedule whose `endsAt` passed while it was disabled moves to state `expired`
+     * instead of `active`; check ScheduleStateChangeResponse::getSmsRequestScheduleState().
+     *
+     * @param string $scheduleId Identifier returned as `smsRequestScheduleId` when the SMS was scheduled.
+     * @return ScheduleStateChangeResponse
+     * @throws RayoException
+     */
+    public function enableSchedule(string $scheduleId): ScheduleStateChangeResponse
+    {
+        $data = $this->request('PUT', self::schedulePath($scheduleId) . '/enable');
+
+        return ScheduleStateChangeResponse::fromArray($data);
+    }
+
+    /**
+     * Alias for enableSchedule() matching the OpenAPI operationId.
+     *
+     * @throws RayoException
+     */
+    public function enableSmsRequestSchedule(string $scheduleId): ScheduleStateChangeResponse
+    {
+        return $this->enableSchedule($scheduleId);
+    }
+
+    /**
+     * @throws RayoException
+     */
+    private static function schedulePath(string $scheduleId): string
+    {
+        $trimmedId = trim($scheduleId);
+        if ($trimmedId === '') {
+            throw new RayoException('Schedule ID cannot be empty.');
+        }
+
+        return 'sms_request_schedules/' . rawurlencode($trimmedId);
     }
 
     /**

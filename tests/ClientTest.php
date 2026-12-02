@@ -9,12 +9,14 @@ use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Middleware;
 use GuzzleHttp\Psr7\Response;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Rayo\SmsSdk\Client;
 use Rayo\SmsSdk\Exceptions\RayoException;
 use Rayo\SmsSdk\Models\BalanceResponse;
 use Rayo\SmsSdk\Models\DeleteScheduleResponse;
 use Rayo\SmsSdk\Models\DeliveryStatus;
+use Rayo\SmsSdk\Models\ScheduleStateChangeResponse;
 use Rayo\SmsSdk\Models\SmsDeliveryStatusItem;
 use Rayo\SmsSdk\Models\SmsRequest;
 use Rayo\SmsSdk\Models\SmsSchedule;
@@ -395,6 +397,132 @@ class ClientTest extends TestCase
         $this->expectExceptionMessage('Schedule ID cannot be empty.');
 
         $client->deleteSchedule('   ');
+    }
+
+    /**
+     * @return array<string, array{string, string, string}>
+     */
+    public static function scheduleStateChangeProvider(): array
+    {
+        return [
+            'disable'                         => ['disableSchedule', 'disable', 'disabled'],
+            'disable via operationId alias'   => ['disableSmsRequestSchedule', 'disable', 'disabled'],
+            'enable'                          => ['enableSchedule', 'enable', 'active'],
+            'enable via operationId alias'    => ['enableSmsRequestSchedule', 'enable', 'active'],
+            'enable of an ended recurring'    => ['enableSchedule', 'enable', 'expired'],
+        ];
+    }
+
+    #[DataProvider('scheduleStateChangeProvider')]
+    public function testScheduleStateChange(string $method, string $action, string $state): void
+    {
+        $history = [];
+        $scheduleId = 'e0b107da-669a-40f5-b4d0-24fc70409307';
+        $responsePayload = [
+            'result' => [
+                'username'                => 'demo_user',
+                'resultCode'              => '1',
+                'resultDescription'       => 'SUCCESS',
+                'smsRequestScheduleId'    => $scheduleId,
+                'smsRequestScheduleState' => $state,
+            ],
+        ];
+
+        $client = $this->createMockClient([
+            new Response(200, ['Content-Type' => 'application/json'], (string) json_encode($responsePayload)),
+        ], $history);
+
+        $response = $client->{$method}(' ' . $scheduleId . ' ');
+
+        $this->assertInstanceOf(ScheduleStateChangeResponse::class, $response);
+        $this->assertTrue($response->isSuccess());
+        $this->assertSame('demo_user', $response->getUsername());
+        $this->assertSame($scheduleId, $response->getSmsRequestScheduleId());
+        $this->assertSame($state, $response->getSmsRequestScheduleState());
+
+        $this->assertCount(1, $history);
+        $request = $history[0]['request'];
+        $this->assertSame('PUT', $request->getMethod());
+        $this->assertSame(
+            'https://api.example.invalid/v1/sms_request_schedules/' . $scheduleId . '/' . $action,
+            (string) $request->getUri()
+        );
+        $this->assertSame('Bearer ' . self::TEST_API_KEY, $request->getHeaderLine('Authorization'));
+        $this->assertSame('', (string) $request->getBody());
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function scheduleStateChangeMethodProvider(): array
+    {
+        return [
+            'disable' => ['disableSchedule'],
+            'enable'  => ['enableSchedule'],
+        ];
+    }
+
+    #[DataProvider('scheduleStateChangeMethodProvider')]
+    public function testScheduleStateChangeRejectsEmptyId(string $method): void
+    {
+        $history = [];
+        $client = $this->createMockClient([], $history);
+
+        try {
+            $client->{$method}('   ');
+            $this->fail('Expected RayoException to be thrown.');
+        } catch (RayoException $e) {
+            $this->assertSame('Schedule ID cannot be empty.', $e->getMessage());
+        }
+
+        $this->assertCount(0, $history);
+    }
+
+    public function testScheduleStateChangeUrlEncodesId(): void
+    {
+        $history = [];
+        $client = $this->createMockClient([
+            new Response(200, ['Content-Type' => 'application/json'], (string) json_encode(['result' => []])),
+        ], $history);
+
+        $client->disableSchedule('a/b c');
+
+        $this->assertSame(
+            'https://api.example.invalid/v1/sms_request_schedules/a%2Fb%20c/disable',
+            (string) $history[0]['request']->getUri()
+        );
+    }
+
+    public function testDisableScheduleError422(): void
+    {
+        $message = 'Problem disabling SMS Request Schedule: error only an active schedule can be disabled';
+        $client = $this->createMockClient([
+            new Response(422, ['Content-Type' => 'application/json'], (string) json_encode(['error' => $message])),
+        ]);
+
+        try {
+            $client->disableSchedule('e0b107da-669a-40f5-b4d0-24fc70409307');
+            $this->fail('Expected RayoException to be thrown.');
+        } catch (RayoException $e) {
+            $this->assertSame(422, $e->getStatusCode());
+            $this->assertSame($message, $e->getErrorMessage());
+            $this->assertSame('API Request Failed: ' . $message, $e->getMessage());
+        }
+    }
+
+    public function testEnableScheduleError404(): void
+    {
+        $client = $this->createMockClient([
+            new Response(404, [], ''),
+        ]);
+
+        try {
+            $client->enableSchedule('00000000-0000-0000-0000-000000000001');
+            $this->fail('Expected RayoException to be thrown.');
+        } catch (RayoException $e) {
+            $this->assertSame(404, $e->getStatusCode());
+            $this->assertStringContainsString('Not Found (404)', $e->getMessage());
+        }
     }
 
     public function testError422UnprocessableEntityParsesStructuredDetails(): void

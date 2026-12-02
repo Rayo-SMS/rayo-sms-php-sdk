@@ -11,6 +11,7 @@ use Rayo\SmsSdk\Models\BalanceResponse;
 use Rayo\SmsSdk\Models\CallbackPayload;
 use Rayo\SmsSdk\Models\DeleteScheduleResponse;
 use Rayo\SmsSdk\Models\DeliveryStatus;
+use Rayo\SmsSdk\Models\ScheduleStateChangeResponse;
 use Rayo\SmsSdk\Models\SmsDeliveryStatusItem;
 use Rayo\SmsSdk\Models\SmsRequest;
 use Rayo\SmsSdk\Models\SmsSchedule;
@@ -233,6 +234,47 @@ class ModelsTest extends TestCase
         $this->assertSame('sent', $fromQuery->getStatus());
         $this->assertSame('2026-10-21T10:00:00Z', $fromQuery->getRequestTimestamp());
         $this->assertFalse($fromQuery->isDelivered());
+    }
+
+    public function testScheduleStateChangeResponse(): void
+    {
+        $data = [
+            'result' => [
+                'username'                => 'demo_user',
+                'resultCode'              => '1',
+                'resultDescription'       => 'SUCCESS',
+                'smsRequestScheduleId'    => 'e0b107da-669a-40f5-b4d0-24fc70409307',
+                'smsRequestScheduleState' => ScheduleStateChangeResponse::STATE_DISABLED,
+            ],
+        ];
+
+        $response = ScheduleStateChangeResponse::fromArray($data);
+        $this->assertTrue($response->isSuccess());
+        $this->assertSame('1', $response->getResultCode());
+        $this->assertSame('SUCCESS', $response->getResultDescription());
+        $this->assertSame('disabled', $response->getSmsRequestScheduleState());
+        $this->assertTrue($response->isDisabled());
+        $this->assertFalse($response->isActive());
+        $this->assertFalse($response->isExpired());
+        $this->assertSame('disabled', $response['result']['smsRequestScheduleState']);
+        $this->assertSame($data, $response->toArray());
+        $this->assertSame(json_encode($data), json_encode($response));
+
+        $this->assertTrue(ScheduleStateChangeResponse::fromArray(['result' => ['smsRequestScheduleState' => 'active']])->isActive());
+        $this->assertTrue(ScheduleStateChangeResponse::fromArray(['result' => ['smsRequestScheduleState' => 'expired']])->isExpired());
+
+        $empty = ScheduleStateChangeResponse::fromArray([]);
+        $this->assertFalse($empty->isSuccess());
+        $this->assertNull($empty->getSmsRequestScheduleState());
+    }
+
+    public function testImmutabilityOnScheduleStateChangeResponse(): void
+    {
+        $response = new ScheduleStateChangeResponse(['result' => ['resultCode' => '1']]);
+
+        $this->expectException(RayoException::class);
+        $this->expectExceptionMessage('ScheduleStateChangeResponse is immutable.');
+        $response['result'] = [];
     }
 
     public function testImmutabilityOnResponseModels(): void
