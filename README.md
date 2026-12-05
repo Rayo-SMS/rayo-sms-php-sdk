@@ -509,6 +509,10 @@ try {
 }
 ```
 
+## Changelog
+
+See [CHANGELOG.md](./CHANGELOG.md) for the changes in each release.
+
 ## Testing
 
 Run the PHPUnit test suite:

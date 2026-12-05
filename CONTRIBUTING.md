@@ -66,6 +66,7 @@ The `composer:2` tag pins only the Composer version: the PHP inside it is whatev
 
 ```text
 .
+├── CHANGELOG.md                           # Notable changes, per release
 ├── src/
 │   ├── Client.php                         # Main HTTP API client
 │   ├── Exceptions/
@@ -137,8 +138,9 @@ composer test
 1. Ensure all existing and new tests pass (`composer test`).
 2. Ensure `composer validate --strict` passes with no warnings or errors.
 3. Update `README.md` if your change introduces new public methods, models, or options.
-4. Push your branch to your fork and open a Pull Request against `Rayo-SMS/rayo-sms-php-sdk`.
-5. Fill out the Pull Request template clearly describing **what** changed and **why**.
+4. Add an entry under `[Unreleased]` in `CHANGELOG.md` for every change that users of the SDK can notice.
+5. Push your branch to your fork and open a Pull Request against `Rayo-SMS/rayo-sms-php-sdk`.
+6. Fill out the Pull Request template clearly describing **what** changed and **why**.
 
 ---
 
