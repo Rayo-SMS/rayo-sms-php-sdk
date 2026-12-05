@@ -209,9 +209,9 @@ class ModelsTest extends TestCase
     public function testCallbackPayloadFromJsonAndQueryString(): void
     {
         $json = (string) json_encode([
-            'smsServerRequestId'         => '1396522',
+            'smsServerRequestId'         => 'cc479845-0f15-4ae7-b645-6ef6489868c1',
             'clientRequestId'            => '20240316203045',
-            'internalSmsOutDeliveryId'   => '1065597',
+            'internalSmsOutDeliveryId'   => '019ae21c-46c0-7c3a-9b1e-5f0e8a3d2c71',
             'senderId'                   => 'SENDERID',
             'mobileNumber'               => '306900000001',
             'status'                     => 'delivered',
@@ -221,9 +221,9 @@ class ModelsTest extends TestCase
         ]);
 
         $payload = CallbackPayload::fromJson($json);
-        $this->assertSame('1396522', $payload->getSmsServerRequestId());
+        $this->assertSame('cc479845-0f15-4ae7-b645-6ef6489868c1', $payload->getSmsServerRequestId());
         $this->assertSame('20240316203045', $payload->getClientRequestId());
-        $this->assertSame('1065597', $payload->getInternalSmsOutDeliveryId());
+        $this->assertSame('019ae21c-46c0-7c3a-9b1e-5f0e8a3d2c71', $payload->getInternalSmsOutDeliveryId());
         $this->assertSame('SENDERID', $payload->getSenderId());
         $this->assertSame('306900000001', $payload->getMobileNumber());
         $this->assertSame('delivered', $payload->getStatus());
@@ -233,11 +233,24 @@ class ModelsTest extends TestCase
         $this->assertTrue($payload->isDelivered());
         $this->assertTrue($payload->isFinalStatus());
 
-        $query = 'clientRequestId=20240316203045&errorDescription=no+error&internalSmsOutDeliveryId=1065597&lastStatusUpdatedTimestamp=2026-10-21T10%3A00%3A05Z&mobileNumber=306900000001&requestedTimestamp=2026-10-21T10%3A00%3A00Z&senderId=SENDERID&smsServerRequestId=1396522&status=sent';
+        $query = 'clientRequestId=20240316203045&errorDescription=no+error&internalSmsOutDeliveryId=019ae21c-46c0-7c3a-9b1e-5f0e8a3d2c71&lastStatusUpdatedTimestamp=2026-10-21T10%3A00%3A05Z&mobileNumber=306900000001&requestedTimestamp=2026-10-21T10%3A00%3A00Z&senderId=SENDERID&smsServerRequestId=cc479845-0f15-4ae7-b645-6ef6489868c1&status=sent';
         $fromQuery = CallbackPayload::fromQueryString($query);
+        $this->assertSame('cc479845-0f15-4ae7-b645-6ef6489868c1', $fromQuery->getSmsServerRequestId());
+        $this->assertSame('019ae21c-46c0-7c3a-9b1e-5f0e8a3d2c71', $fromQuery->getInternalSmsOutDeliveryId());
         $this->assertSame('sent', $fromQuery->getStatus());
         $this->assertSame('2026-10-21T10:00:00Z', $fromQuery->getRequestTimestamp());
         $this->assertFalse($fromQuery->isDelivered());
+    }
+
+    public function testCallbackPayloadReturnsLegacyNumericIdsAsStrings(): void
+    {
+        // Callbacks sent before the ids became UUIDs carried them as JSON numbers.
+        $payload = CallbackPayload::fromJson(
+            '{"smsServerRequestId":1396522,"internalSmsOutDeliveryId":1065597,"status":"delivered"}'
+        );
+
+        $this->assertSame('1396522', $payload->getSmsServerRequestId());
+        $this->assertSame('1065597', $payload->getInternalSmsOutDeliveryId());
     }
 
     public function testScheduleStateChangeResponse(): void

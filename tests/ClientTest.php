@@ -268,14 +268,14 @@ class ClientTest extends TestCase
             [
                 'smsServerRequestId'       => 'cc479845-0f15-4ae7-b645-6ef6489868c1',
                 'clientRequestId'          => '20240316203045',
-                'internalSmsOutDeliveryId' => '1065597',
+                'internalSmsOutDeliveryId' => '019ae21c-46c0-7c3a-9b1e-5f0e8a3d2c71',
                 'mobileNumber'             => '306900000001',
                 'status'                   => DeliveryStatus::DELIVERED,
             ],
             [
                 'smsServerRequestId'       => 'cc479845-0f15-4ae7-b645-6ef6489868c1',
                 'clientRequestId'          => '20240316203045',
-                'internalSmsOutDeliveryId' => '1065598',
+                'internalSmsOutDeliveryId' => '019ae21c-46c0-7c3a-9b1e-5f0e8a3d2c72',
                 'mobileNumber'             => '306900000002',
                 'status'                   => DeliveryStatus::SENT,
             ],
@@ -292,7 +292,7 @@ class ClientTest extends TestCase
 
         $this->assertSame('cc479845-0f15-4ae7-b645-6ef6489868c1', $statuses[0]->getSmsServerRequestId());
         $this->assertSame('20240316203045', $statuses[0]->getClientRequestId());
-        $this->assertSame('1065597', $statuses[0]->getInternalSmsOutDeliveryId());
+        $this->assertSame('019ae21c-46c0-7c3a-9b1e-5f0e8a3d2c71', $statuses[0]->getInternalSmsOutDeliveryId());
         $this->assertSame('306900000001', $statuses[0]->getMobileNumber());
         $this->assertSame(DeliveryStatus::DELIVERED, $statuses[0]->getStatus());
         $this->assertTrue($statuses[0]->isDelivered());
@@ -316,7 +316,7 @@ class ClientTest extends TestCase
             [
                 'smsServerRequestId'       => 'cc479845-0f15-4ae7-b645-6ef6489868c1',
                 'clientRequestId'          => 'client-123',
-                'internalSmsOutDeliveryId' => '1065597',
+                'internalSmsOutDeliveryId' => '019ae21c-46c0-7c3a-9b1e-5f0e8a3d2c71',
                 'mobileNumber'             => '306900000001',
                 'status'                   => DeliveryStatus::NEW,
             ],
