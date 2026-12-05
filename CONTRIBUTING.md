@@ -48,15 +48,17 @@ composer update
 
 ### Option 2: Using Docker
 
-If you do not have PHP or Composer installed on your host machine, you can run Composer and PHPUnit directly using the official `composer:2` Docker image:
+If you do not have PHP or Composer installed on your host machine, you can install the dependencies with the official `composer:2` Docker image and run the test suite with the official `php:8.5.12-cli` image:
 
 ```bash
 # Install dependencies
-docker run --rm --network host -u "$(id -u):$(id -g)" -v "$(pwd):/app" -w /app composer:2 composer update
+docker run --rm --pull always --network host -u "$(id -u):$(id -g)" -v "$(pwd):/app" -w /app composer:2 composer update
 
 # Run the test suite
-docker run --rm --network host -u "$(id -u):$(id -g)" -v "$(pwd):/app" -w /app composer:2 vendor/bin/phpunit
+docker run --rm --network host -u "$(id -u):$(id -g)" -v "$(pwd):/app" -w /app php:8.5.12-cli vendor/bin/phpunit
 ```
+
+The `composer:2` tag pins only the Composer version: the PHP inside it is whatever was current when the image was built, so `--pull always` keeps a stale local copy from running a PHP release older than the supported minimum.
 
 ---
 
@@ -75,9 +77,14 @@ docker run --rm --network host -u "$(id -u):$(id -g)" -v "$(pwd):/app" -w /app c
 │   │   ├── DeliveryStatus.php             # Delivery status constants & helpers
 │   │   ├── SmsDeliveryStatusItem.php      # GET /v1/check_status item model
 │   │   ├── ScheduleStateChangeResponse.php # PUT /v1/sms_request_schedules/{id}/disable|enable response model
+│   │   ├── SmsCreditSale.php              # GET /v1/sms_credit_sales order (item) model
+│   │   ├── SmsCreditSalesQuery.php        # GET /v1/sms_credit_sales query parameters model
+│   │   ├── SmsCreditSalesResponse.php     # GET /v1/sms_credit_sales page response model
 │   │   ├── SmsRequest.php                 # POST /v1/send_sms request payload model
 │   │   ├── SmsSchedule.php                # One-off and recurring schedule value object
 │   │   └── SmsResponse.php                # POST /v1/send_sms response model
+│   ├── Support/
+│   │   └── Rfc3339.php                    # Internal RFC 3339 date-time helpers
 │   └── Webhooks/
 │       └── WebhookSignatureVerifier.php   # HMAC-SHA256 webhook signature verifier
 └── tests/

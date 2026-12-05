@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Rayo\SmsSdk\Tests;
 
 use DateTimeImmutable;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Rayo\SmsSdk\Exceptions\RayoException;
 use Rayo\SmsSdk\Models\BalanceResponse;
@@ -12,6 +13,9 @@ use Rayo\SmsSdk\Models\CallbackPayload;
 use Rayo\SmsSdk\Models\DeleteScheduleResponse;
 use Rayo\SmsSdk\Models\DeliveryStatus;
 use Rayo\SmsSdk\Models\ScheduleStateChangeResponse;
+use Rayo\SmsSdk\Models\SmsCreditSale;
+use Rayo\SmsSdk\Models\SmsCreditSalesQuery;
+use Rayo\SmsSdk\Models\SmsCreditSalesResponse;
 use Rayo\SmsSdk\Models\SmsDeliveryStatusItem;
 use Rayo\SmsSdk\Models\SmsRequest;
 use Rayo\SmsSdk\Models\SmsSchedule;
@@ -275,6 +279,183 @@ class ModelsTest extends TestCase
         $this->expectException(RayoException::class);
         $this->expectExceptionMessage('ScheduleStateChangeResponse is immutable.');
         $response['result'] = [];
+    }
+
+    public function testSmsCreditSalesQueryOmitsUnsetParameters(): void
+    {
+        $this->assertSame([], (new SmsCreditSalesQuery())->toArray());
+        $this->assertSame([], SmsCreditSalesQuery::fromArray([])->toArray());
+        $this->assertSame(
+            ['dateTo' => '2027-01-01T00:00:00+02:00'],
+            SmsCreditSalesQuery::fromArray(['sort' => null, 'dateTo' => ' 2027-01-01T00:00:00+02:00 '])->toArray()
+        );
+    }
+
+    public function testSmsCreditSalesQueryFormatsDateObjects(): void
+    {
+        $query = new SmsCreditSalesQuery(
+            'asc',
+            new DateTimeImmutable('2026-12-01T00:00:00+02:00'),
+            new DateTimeImmutable('2027-01-01T00:00:00.250000Z')
+        );
+
+        $this->assertSame('2026-12-01T00:00:00+02:00', $query->getDateFrom());
+        $this->assertSame('2027-01-01T00:00:00.250000+00:00', $query->getDateTo());
+        $this->assertSame([
+            'sort'     => 'asc',
+            'dateFrom' => '2026-12-01T00:00:00+02:00',
+            'dateTo'   => '2027-01-01T00:00:00.250000+00:00',
+        ], $query->jsonSerialize());
+    }
+
+    public function testSmsCreditSalesQueryWithCursorKeepsSortAndWindow(): void
+    {
+        $query = new SmsCreditSalesQuery('desc', '2026-12-01T00:00:00+02:00');
+        $next = $query->withCursor('cursor-page-2');
+
+        $this->assertNull($query->getCursor());
+        $this->assertSame([
+            'sort'     => 'desc',
+            'dateFrom' => '2026-12-01T00:00:00+02:00',
+            'cursor'   => 'cursor-page-2',
+        ], $next->toArray());
+        $this->assertNull($next->withCursor(null)->getCursor());
+    }
+
+    /**
+     * @return array<string, array{array<string, mixed>, string}>
+     */
+    public static function invalidSmsCreditSalesQueryProvider(): array
+    {
+        $dateError = "The 'dateFrom' field must be an RFC 3339 date-time with an offset";
+
+        return [
+            'unknown sort'           => [['sort' => 'newest'], "The 'sort' field must be 'asc' or 'desc'."],
+            'upper-case sort'        => [['sort' => 'DESC'], "The 'sort' field must be 'asc' or 'desc'."],
+            'non-string sort'        => [['sort' => 1], "The 'sort' field must be a string."],
+            'date without offset'    => [['dateFrom' => '2026-12-01T00:00:00'], $dateError],
+            'date only'              => [['dateFrom' => '2026-12-01'], $dateError],
+            'date that does not exist' => [['dateFrom' => '2026-02-30T00:00:00Z'], $dateError],
+            'hour 24'                => [['dateFrom' => '2026-12-01T24:00:00Z'], $dateError],
+            'empty date'             => [['dateFrom' => ''], $dateError],
+            'offset sent as a space' => [['dateFrom' => '2026-12-01T00:00:00 02:00'], $dateError],
+            'non-string date'        => [['dateFrom' => 1764540000], $dateError],
+            'invalid dateTo'         => [['dateTo' => 'tomorrow'], "The 'dateTo' field must be an RFC 3339 date-time"],
+            'dateFrom equals dateTo' => [
+                ['dateFrom' => '2026-12-01T00:00:00+02:00', 'dateTo' => '2026-11-30T22:00:00Z'],
+                "The 'dateFrom' field must be before 'dateTo'.",
+            ],
+            'dateFrom after dateTo'  => [
+                ['dateFrom' => '2027-01-01T00:00:00Z', 'dateTo' => '2026-12-01T00:00:00Z'],
+                "The 'dateFrom' field must be before 'dateTo'.",
+            ],
+            'empty cursor'           => [['cursor' => '  '], "The 'cursor' field cannot be empty."],
+            'non-string cursor'      => [['cursor' => ['a']], "The 'cursor' field must be a string."],
+            'unknown field'          => [['limit' => 10], 'Unexpected SMS credit sales query field: limit.'],
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $data
+     */
+    #[DataProvider('invalidSmsCreditSalesQueryProvider')]
+    public function testSmsCreditSalesQueryRejectsInvalidParameters(array $data, string $message): void
+    {
+        $this->expectException(RayoException::class);
+        $this->expectExceptionMessage($message);
+
+        SmsCreditSalesQuery::fromArray($data);
+    }
+
+    public function testSmsCreditSalesQueryWithCursorRejectsEmptyCursor(): void
+    {
+        $this->expectException(RayoException::class);
+        $this->expectExceptionMessage("The 'cursor' field cannot be empty.");
+
+        (new SmsCreditSalesQuery())->withCursor('');
+    }
+
+    public function testSmsCreditSale(): void
+    {
+        $data = [
+            'id'                      => '019ae21c-46c0-7c3a-9b1e-5f0e8a3d2c71',
+            'amount'                  => 40.0,
+            'vatPercentage'           => 24,
+            'vatAmount'               => 9.6,
+            'amountPaid'              => 49.6,
+            'currency'                => 'EUR',
+            'numberOfCredits'         => 1000,
+            'paymentMethod'           => 'bank_deposit',
+            'acknowledged'            => false,
+            'soldAtUtc'               => '2026-12-01T08:15:30Z',
+            'soldAtInUserTimeZone'    => '2026-12-01T10:15:30+02:00',
+            'createdAtUtc'            => '2026-12-01T08:10:00Z',
+            'createdAtInUserTimeZone' => '2026-12-01T10:10:00+02:00',
+            'sourceSmsCreditSaleId'   => '019ae21c-0000-7000-8000-000000000001',
+        ];
+
+        $sale = SmsCreditSale::fromArray($data);
+
+        $this->assertSame('019ae21c-46c0-7c3a-9b1e-5f0e8a3d2c71', $sale->getId());
+        $this->assertSame(40.0, $sale->getAmount());
+        $this->assertSame(24, $sale->getVatPercentage());
+        $this->assertSame(9.6, $sale->getVatAmount());
+        $this->assertSame(49.6, $sale->getAmountPaid());
+        $this->assertSame('EUR', $sale->getCurrency());
+        $this->assertSame(1000, $sale->getNumberOfCredits());
+        $this->assertSame(SmsCreditSale::PAYMENT_METHOD_BANK_DEPOSIT, $sale->getPaymentMethod());
+        $this->assertFalse($sale->isAcknowledged());
+        $this->assertSame('2026-12-01T08:15:30Z', $sale->getSoldAtUtc());
+        $this->assertSame('2026-12-01T10:15:30+02:00', $sale->getSoldAtInUserTimeZone());
+        $this->assertSame('2026-12-01T08:10:00Z', $sale->getCreatedAtUtc());
+        $this->assertSame('2026-12-01T10:10:00+02:00', $sale->getCreatedAtInUserTimeZone());
+        $this->assertSame('019ae21c-0000-7000-8000-000000000001', $sale->getSourceSmsCreditSaleId());
+        $this->assertSame($data, $sale->toArray());
+        $this->assertSame($data, $sale->jsonSerialize());
+        $this->assertSame('EUR', $sale['currency']);
+        $this->assertTrue(isset($sale['amount']));
+    }
+
+    public function testSmsCreditSaleWithoutSourceSale(): void
+    {
+        // Accounts that are not brand owners do not get the field; brand owners get null for their own orders.
+        $this->assertNull(SmsCreditSale::fromArray(['id' => 'a'])->getSourceSmsCreditSaleId());
+        $this->assertNull(SmsCreditSale::fromArray(['id' => 'a', 'sourceSmsCreditSaleId' => null])->getSourceSmsCreditSaleId());
+    }
+
+    public function testSmsCreditSalesResponseOnLastPage(): void
+    {
+        $response = SmsCreditSalesResponse::fromArray([
+            'requestId'      => 'req-1',
+            'timeZone'       => 'Europe/Athens',
+            'smsCreditSales' => [['id' => 'a'], 'not-an-order', ['id' => 'b']],
+            'pagination'     => ['limit' => 25, 'sort' => 'asc', 'hasMore' => false, 'nextCursor' => null],
+        ]);
+
+        $this->assertSame(['a', 'b'], array_map(
+            static fn (SmsCreditSale $sale): string => $sale->getId(),
+            $response->getSmsCreditSales()
+        ));
+        $this->assertFalse($response->hasMore());
+        $this->assertNull($response->getNextCursor());
+        $this->assertSame(25, $response['pagination']['limit']);
+    }
+
+    public function testImmutabilityOnSmsCreditSaleModels(): void
+    {
+        $sale = new SmsCreditSale(['id' => 'a']);
+        $response = new SmsCreditSalesResponse(['requestId' => 'req-1']);
+
+        try {
+            $sale['id'] = 'b';
+            $this->fail('Expected RayoException to be thrown.');
+        } catch (RayoException $e) {
+            $this->assertSame('SmsCreditSale is immutable.', $e->getMessage());
+        }
+
+        $this->expectException(RayoException::class);
+        $this->expectExceptionMessage('SmsCreditSalesResponse is immutable.');
+        unset($response['requestId']);
     }
 
     public function testImmutabilityOnResponseModels(): void

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Rayo\SmsSdk;
 
+use Generator;
 use GuzzleHttp\Client as GuzzleClient;
 use GuzzleHttp\ClientInterface;
 use GuzzleHttp\Exception\GuzzleException;
@@ -12,6 +13,9 @@ use Rayo\SmsSdk\Exceptions\RayoException;
 use Rayo\SmsSdk\Models\BalanceResponse;
 use Rayo\SmsSdk\Models\DeleteScheduleResponse;
 use Rayo\SmsSdk\Models\ScheduleStateChangeResponse;
+use Rayo\SmsSdk\Models\SmsCreditSale;
+use Rayo\SmsSdk\Models\SmsCreditSalesQuery;
+use Rayo\SmsSdk\Models\SmsCreditSalesResponse;
 use Rayo\SmsSdk\Models\SmsDeliveryStatusItem;
 use Rayo\SmsSdk\Models\SmsRequest;
 use Rayo\SmsSdk\Models\SmsResponse;
@@ -146,6 +150,77 @@ class Client
     public function getBalanceInCredits(): BalanceResponse
     {
         return $this->getBalance();
+    }
+
+    /**
+     * List one page (at most 25) of the credit orders of your account (`GET /v1/sms_credit_sales`).
+     *
+     * To get the next page, call again with the same query and the response's next cursor:
+     * `$query->withCursor($page->getNextCursor())`. iterateSmsCreditSales() does this for you.
+     *
+     * @param SmsCreditSalesQuery|array<string, mixed> $query SmsCreditSalesQuery model or associative array with
+     *                                                        the optional keys sort, dateFrom, dateTo, cursor
+     * @return SmsCreditSalesResponse
+     * @throws RayoException
+     */
+    public function listSmsCreditSales($query = []): SmsCreditSalesResponse
+    {
+        $data = $this->request('GET', 'sms_credit_sales', [
+            'query' => self::smsCreditSalesQuery($query)->toArray(),
+        ]);
+
+        return SmsCreditSalesResponse::fromArray($data);
+    }
+
+    /**
+     * Iterate over every credit order that matches the query, fetching the pages
+     * (`GET /v1/sms_credit_sales`) one at a time as they are needed.
+     *
+     * @param SmsCreditSalesQuery|array<string, mixed> $query SmsCreditSalesQuery model or associative array with
+     *                                                        the optional keys sort, dateFrom, dateTo, cursor
+     * @return Generator<int, SmsCreditSale, mixed, void>
+     * @throws RayoException On an invalid query when called, and on a failed page request while iterating.
+     */
+    public function iterateSmsCreditSales($query = []): Generator
+    {
+        // Validate now rather than when iteration starts.
+        return $this->iterateSmsCreditSalePages(self::smsCreditSalesQuery($query));
+    }
+
+    /**
+     * @return Generator<int, SmsCreditSale, mixed, void>
+     * @throws RayoException
+     */
+    private function iterateSmsCreditSalePages(SmsCreditSalesQuery $pageQuery): Generator
+    {
+        do {
+            $page = $this->listSmsCreditSales($pageQuery);
+            foreach ($page->getSmsCreditSales() as $smsCreditSale) {
+                yield $smsCreditSale;
+            }
+
+            $nextCursor = $page->getNextCursor();
+            if ($nextCursor !== null) {
+                $pageQuery = $pageQuery->withCursor($nextCursor);
+            }
+        } while ($nextCursor !== null);
+    }
+
+    /**
+     * @param mixed $query
+     * @throws RayoException
+     */
+    private static function smsCreditSalesQuery($query): SmsCreditSalesQuery
+    {
+        if ($query instanceof SmsCreditSalesQuery) {
+            return $query;
+        }
+
+        if (is_array($query)) {
+            return SmsCreditSalesQuery::fromArray($query);
+        }
+
+        throw new RayoException('Query must be an instance of SmsCreditSalesQuery or an associative array.');
     }
 
     /**
