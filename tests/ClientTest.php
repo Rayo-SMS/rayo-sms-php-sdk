@@ -17,6 +17,9 @@ use Rayo\SmsSdk\Models\BalanceResponse;
 use Rayo\SmsSdk\Models\DeleteScheduleResponse;
 use Rayo\SmsSdk\Models\DeliveryStatus;
 use Rayo\SmsSdk\Models\ScheduleStateChangeResponse;
+use Rayo\SmsSdk\Models\SmsCreditSale;
+use Rayo\SmsSdk\Models\SmsCreditSalesQuery;
+use Rayo\SmsSdk\Models\SmsCreditSalesResponse;
 use Rayo\SmsSdk\Models\SmsDeliveryStatusItem;
 use Rayo\SmsSdk\Models\SmsRequest;
 use Rayo\SmsSdk\Models\SmsSchedule;
@@ -523,6 +526,224 @@ class ClientTest extends TestCase
             $this->assertSame(404, $e->getStatusCode());
             $this->assertStringContainsString('Not Found (404)', $e->getMessage());
         }
+    }
+
+    /**
+     * @param array<int, array<string, mixed>> $sales
+     * @return array<string, mixed>
+     */
+    private static function smsCreditSalesPage(array $sales, ?string $nextCursor, string $sort = 'asc'): array
+    {
+        return [
+            'requestId'      => '7d6939ec-7213-4bf9-9b41-2902b54cfa71',
+            'timeZone'       => 'Europe/Athens',
+            'smsCreditSales' => $sales,
+            'pagination'     => [
+                'limit'      => 25,
+                'sort'       => $sort,
+                'hasMore'    => $nextCursor !== null,
+                'nextCursor' => $nextCursor,
+            ],
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private static function smsCreditSaleRow(string $id): array
+    {
+        return [
+            'id'                      => $id,
+            'amount'                  => 40.0,
+            'vatPercentage'           => 24,
+            'vatAmount'               => 9.6,
+            'amountPaid'              => 49.6,
+            'currency'                => 'EUR',
+            'numberOfCredits'         => 1000,
+            'paymentMethod'           => 'credit_or_debit_card',
+            'acknowledged'            => true,
+            'soldAtUtc'               => '2026-12-01T08:15:30Z',
+            'soldAtInUserTimeZone'    => '2026-12-01T10:15:30+02:00',
+            'createdAtUtc'            => '2026-12-01T08:15:30Z',
+            'createdAtInUserTimeZone' => '2026-12-01T10:15:30+02:00',
+        ];
+    }
+
+    public function testListSmsCreditSales(): void
+    {
+        $history = [];
+        $saleId = '019ae21c-46c0-7c3a-9b1e-5f0e8a3d2c71';
+        $client = $this->createMockClient([
+            new Response(200, ['Content-Type' => 'application/json'], (string) json_encode(
+                self::smsCreditSalesPage([self::smsCreditSaleRow($saleId)], 'next-page-cursor', 'desc')
+            )),
+        ], $history);
+
+        $page = $client->listSmsCreditSales([
+            'sort'     => 'desc',
+            'dateFrom' => '2026-12-01T00:00:00+02:00',
+            'dateTo'   => new DateTimeImmutable('2027-01-01T00:00:00+02:00'),
+        ]);
+
+        $this->assertInstanceOf(SmsCreditSalesResponse::class, $page);
+        $this->assertSame('7d6939ec-7213-4bf9-9b41-2902b54cfa71', $page->getRequestId());
+        $this->assertSame('Europe/Athens', $page->getTimeZone());
+        $this->assertSame(25, $page->getLimit());
+        $this->assertSame('desc', $page->getSort());
+        $this->assertTrue($page->hasMore());
+        $this->assertSame('next-page-cursor', $page->getNextCursor());
+        $this->assertCount(1, $page->getSmsCreditSales());
+        $this->assertSame($saleId, $page->getSmsCreditSales()[0]->getId());
+        $this->assertSame($saleId, $page['smsCreditSales'][0]['id']);
+
+        $request = $history[0]['request'];
+        $this->assertSame('GET', $request->getMethod());
+        $this->assertSame('/v1/sms_credit_sales', $request->getUri()->getPath());
+        // The + of an offset must reach the server as %2B, not as a space.
+        $this->assertSame(
+            'sort=desc&dateFrom=2026-12-01T00%3A00%3A00%2B02%3A00&dateTo=2027-01-01T00%3A00%3A00%2B02%3A00',
+            $request->getUri()->getQuery()
+        );
+        $this->assertSame('Bearer ' . self::TEST_API_KEY, $request->getHeaderLine('Authorization'));
+        $this->assertSame('application/json', $request->getHeaderLine('Accept'));
+    }
+
+    public function testListSmsCreditSalesWithoutQuerySendsNoParameters(): void
+    {
+        $history = [];
+        $client = $this->createMockClient([
+            new Response(200, ['Content-Type' => 'application/json'], (string) json_encode(
+                self::smsCreditSalesPage([], null)
+            )),
+        ], $history);
+
+        $page = $client->listSmsCreditSales();
+
+        $this->assertSame([], $page->getSmsCreditSales());
+        $this->assertFalse($page->hasMore());
+        $this->assertNull($page->getNextCursor());
+        $this->assertSame('https://api.example.invalid/v1/sms_credit_sales', (string) $history[0]['request']->getUri());
+    }
+
+    public function testListSmsCreditSalesAcceptsQueryModel(): void
+    {
+        $history = [];
+        $client = $this->createMockClient([
+            new Response(200, ['Content-Type' => 'application/json'], (string) json_encode(
+                self::smsCreditSalesPage([], null)
+            )),
+        ], $history);
+
+        $client->listSmsCreditSales(new SmsCreditSalesQuery(SmsCreditSalesQuery::SORT_ASC, null, null, 'abc-cursor'));
+
+        $this->assertSame('sort=asc&cursor=abc-cursor', $history[0]['request']->getUri()->getQuery());
+    }
+
+    public function testListSmsCreditSalesRejectsInvalidQueryWithoutSendingRequest(): void
+    {
+        $history = [];
+        $client = $this->createMockClient([], $history);
+
+        try {
+            $client->listSmsCreditSales(['dateFrom' => '2026-12-01']);
+            $this->fail('Expected RayoException to be thrown.');
+        } catch (RayoException $e) {
+            $this->assertStringContainsString("The 'dateFrom' field must be an RFC 3339 date-time", $e->getMessage());
+        }
+
+        $this->assertSame([], $history);
+    }
+
+    public function testListSmsCreditSalesRejectsNonArrayQuery(): void
+    {
+        $client = $this->createMockClient([]);
+
+        $this->expectException(RayoException::class);
+        $this->expectExceptionMessage('Query must be an instance of SmsCreditSalesQuery or an associative array.');
+
+        $client->listSmsCreditSales('sort=desc');
+    }
+
+    public function testListSmsCreditSalesError422(): void
+    {
+        $error = 'cursor was issued for sort=asc; send the same sort with it';
+        $client = $this->createMockClient([
+            new Response(422, ['Content-Type' => 'application/json'], (string) json_encode([
+                'result' => [
+                    'username'          => 'demo_user',
+                    'resultCode'        => '0',
+                    'resultDescription' => 'ERROR: ' . $error,
+                ],
+                'error' => $error,
+            ])),
+        ]);
+
+        try {
+            $client->listSmsCreditSales(['sort' => 'desc', 'cursor' => 'asc-cursor']);
+            $this->fail('Expected RayoException to be thrown.');
+        } catch (RayoException $e) {
+            $this->assertSame(422, $e->getStatusCode());
+            $this->assertSame($error, $e->getErrorMessage());
+            $this->assertSame('0', $e->getResultCode());
+        }
+    }
+
+    public function testIterateSmsCreditSalesFollowsCursorsWithSameQuery(): void
+    {
+        $history = [];
+        $client = $this->createMockClient([
+            new Response(200, ['Content-Type' => 'application/json'], (string) json_encode(self::smsCreditSalesPage(
+                [self::smsCreditSaleRow('00000000-0000-0000-0000-000000000001'), self::smsCreditSaleRow('00000000-0000-0000-0000-000000000002')],
+                'cursor-page-2',
+                'desc'
+            ))),
+            new Response(200, ['Content-Type' => 'application/json'], (string) json_encode(self::smsCreditSalesPage(
+                [self::smsCreditSaleRow('00000000-0000-0000-0000-000000000003')],
+                null,
+                'desc'
+            ))),
+        ], $history);
+
+        $sales = $client->iterateSmsCreditSales(['sort' => 'desc', 'dateFrom' => '2026-11-30T22:00:00Z']);
+        $ids = array_map(static fn (SmsCreditSale $sale): string => $sale->getId(), iterator_to_array($sales));
+
+        $this->assertSame([
+            '00000000-0000-0000-0000-000000000001',
+            '00000000-0000-0000-0000-000000000002',
+            '00000000-0000-0000-0000-000000000003',
+        ], $ids);
+        $this->assertCount(2, $history);
+        $this->assertSame('sort=desc&dateFrom=2026-11-30T22%3A00%3A00Z', $history[0]['request']->getUri()->getQuery());
+        $this->assertSame(
+            'sort=desc&dateFrom=2026-11-30T22%3A00%3A00Z&cursor=cursor-page-2',
+            $history[1]['request']->getUri()->getQuery()
+        );
+    }
+
+    public function testIterateSmsCreditSalesFetchesPagesLazily(): void
+    {
+        $history = [];
+        $client = $this->createMockClient([
+            new Response(200, ['Content-Type' => 'application/json'], (string) json_encode(
+                self::smsCreditSalesPage([self::smsCreditSaleRow('00000000-0000-0000-0000-000000000001')], 'cursor-page-2')
+            )),
+        ], $history);
+
+        $sales = $client->iterateSmsCreditSales();
+        $this->assertSame([], $history);
+
+        $this->assertSame('00000000-0000-0000-0000-000000000001', $sales->current()->getId());
+        $this->assertCount(1, $history);
+    }
+
+    public function testIterateSmsCreditSalesValidatesQueryWhenCalled(): void
+    {
+        $client = $this->createMockClient([]);
+
+        $this->expectException(RayoException::class);
+        $this->expectExceptionMessage("The 'sort' field must be 'asc' or 'desc'.");
+
+        $client->iterateSmsCreditSales(['sort' => 'newest']);
     }
 
     public function testError422UnprocessableEntityParsesStructuredDetails(): void
