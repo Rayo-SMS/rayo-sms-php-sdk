@@ -12,6 +12,9 @@ use Rayo\SmsSdk\Models\BalanceResponse;
 use Rayo\SmsSdk\Models\CallbackPayload;
 use Rayo\SmsSdk\Models\DeleteScheduleResponse;
 use Rayo\SmsSdk\Models\DeliveryStatus;
+use Rayo\SmsSdk\Models\Message;
+use Rayo\SmsSdk\Models\MessagesQuery;
+use Rayo\SmsSdk\Models\MessagesResponse;
 use Rayo\SmsSdk\Models\ScheduleStateChangeResponse;
 use Rayo\SmsSdk\Models\SmsCreditSale;
 use Rayo\SmsSdk\Models\SmsCreditSalesQuery;
@@ -481,5 +484,270 @@ class ModelsTest extends TestCase
         $this->expectException(RayoException::class);
         $smsResponse['result'] = [];
         unset($balanceResponse['request_id'], $statusItem['status'], $deleteResponse['result']);
+    }
+
+    public function testMessagesQueryOmitsUnsetParameters(): void
+    {
+        $this->assertSame([], (new MessagesQuery())->toArray());
+        $this->assertSame([], MessagesQuery::fromArray([])->toArray());
+        $this->assertSame(
+            ['mobileNumber' => '+306900000001'],
+            MessagesQuery::fromArray(['sort' => null, 'mobileNumber' => ' +306900000001 '])->toArray()
+        );
+    }
+
+    public function testMessagesQuerySerializesEveryParameter(): void
+    {
+        $query = new MessagesQuery(
+            sort: MessagesQuery::SORT_DESC,
+            limit: 100,
+            dateFrom: new DateTimeImmutable('2026-12-01T00:00:00+02:00'),
+            dateTo: '2027-01-01T00:00:00+02:00',
+            status: [DeliveryStatus::NOT_DELIVERED, DeliveryStatus::ERROR],
+            mobileNumber: '6900000001',
+            clientRequestId: 'order-42',
+            smsServerRequestId: ['4e5aa0c6-58c1-4e3b-a54f-0b3e5d5b9c1d', '019ae21c-0000-7000-8000-000000000001'],
+            smsRequestScheduleId: 'e0b107da-669a-40f5-b4d0-24fc70409307',
+            returnMessageContent: true,
+            cursor: 'cursor-page-2'
+        );
+
+        $expected = [
+            'sort'                 => 'desc',
+            'limit'                => '100',
+            'dateFrom'             => '2026-12-01T00:00:00+02:00',
+            'dateTo'               => '2027-01-01T00:00:00+02:00',
+            'status'               => 'not_delivered,error',
+            'mobileNumber'         => '6900000001',
+            'clientRequestId'      => 'order-42',
+            'smsServerRequestId'   => '4e5aa0c6-58c1-4e3b-a54f-0b3e5d5b9c1d,019ae21c-0000-7000-8000-000000000001',
+            'smsRequestScheduleId' => 'e0b107da-669a-40f5-b4d0-24fc70409307',
+            'returnMessageContent' => 'true',
+            'cursor'               => 'cursor-page-2',
+        ];
+        $this->assertSame($expected, $query->toArray());
+        $this->assertSame($expected, $query->jsonSerialize());
+        $this->assertSame(100, $query->getLimit());
+        $this->assertSame(['not_delivered', 'error'], $query->getStatus());
+        $this->assertTrue($query->getReturnMessageContent());
+    }
+
+    public function testMessagesQueryAcceptsCommaSeparatedListsAndFalse(): void
+    {
+        $query = MessagesQuery::fromArray([
+            'status'               => 'sent, unknown_delivery',
+            'smsServerRequestId'   => '4e5aa0c6-58c1-4e3b-a54f-0b3e5d5b9c1d',
+            'returnMessageContent' => false,
+        ]);
+
+        $this->assertSame([
+            'status'               => 'sent,unknown_delivery',
+            'smsServerRequestId'   => '4e5aa0c6-58c1-4e3b-a54f-0b3e5d5b9c1d',
+            'returnMessageContent' => 'false',
+        ], $query->toArray());
+        $this->assertSame(['4e5aa0c6-58c1-4e3b-a54f-0b3e5d5b9c1d'], $query->getSmsServerRequestId());
+    }
+
+    public function testMessagesQueryKeepsClientRequestIdAsGiven(): void
+    {
+        // The server matches clientRequestId exactly, so the SDK does not trim it.
+        $this->assertSame(' Order-42', (new MessagesQuery(clientRequestId: ' Order-42'))->getClientRequestId());
+    }
+
+    public function testMessagesQueryWithCursorKeepsSortAndFilters(): void
+    {
+        $query = new MessagesQuery(sort: 'desc', limit: 10, status: 'delivered');
+        $next = $query->withCursor('cursor-page-2');
+
+        $this->assertNull($query->getCursor());
+        $this->assertSame([
+            'sort'   => 'desc',
+            'limit'  => '10',
+            'status' => 'delivered',
+            'cursor' => 'cursor-page-2',
+        ], $next->toArray());
+        $this->assertNull($next->withCursor(null)->getCursor());
+    }
+
+    /**
+     * @return array<string, array{array<string, mixed>, string}>
+     */
+    public static function invalidMessagesQueryProvider(): array
+    {
+        $dateError = "The 'dateFrom' field must be an RFC 3339 date-time with an offset";
+        $statusError = "The 'status' field must hold only delivery statuses";
+        $limitError = "The 'limit' field must be from 1 to 100.";
+        $mobileError = "The 'mobileNumber' field must be digits, optionally after a '+'.";
+
+        return [
+            'unknown sort'                    => [['sort' => 'newest'], "The 'sort' field must be 'asc' or 'desc'."],
+            'non-string sort'                 => [['sort' => 1], "The 'sort' field must be a string."],
+            'limit zero'                      => [['limit' => 0], $limitError],
+            'limit over 100'                  => [['limit' => 101], $limitError],
+            'string limit'                    => [['limit' => '25'], "The 'limit' field must be an integer."],
+            'date without offset'             => [['dateFrom' => '2026-12-01T00:00:00'], $dateError],
+            'date only'                       => [['dateFrom' => '2026-12-01'], $dateError],
+            'invalid dateTo'                  => [['dateTo' => 'tomorrow'], "The 'dateTo' field must be an RFC 3339 date-time"],
+            'dateFrom equals dateTo'          => [
+                ['dateFrom' => '2026-12-01T00:00:00+02:00', 'dateTo' => '2026-11-30T22:00:00Z'],
+                "The 'dateFrom' field must be before 'dateTo'.",
+            ],
+            'unknown status'                  => [['status' => 'delivered,bounced'], $statusError],
+            'status label instead of value'   => [['status' => ['Delivered']], $statusError],
+            'empty status'                    => [['status' => ''], "The 'status' field cannot hold empty or non-string values."],
+            'trailing comma in status'        => [['status' => 'sent,'], "The 'status' field cannot hold empty or non-string values."],
+            'empty status array'              => [['status' => []], "The 'status' field must be a non-empty array"],
+            'non-string status'               => [['status' => 1], "The 'status' field must be a non-empty array"],
+            'mobile number with letters'      => [['mobileNumber' => '30690abc'], $mobileError],
+            'mobile number with spaces'       => [['mobileNumber' => '30 690 0000001'], $mobileError],
+            'mobile number with other text'   => [['mobileNumber' => '306900000001 x'], $mobileError],
+            'empty mobile number'             => [['mobileNumber' => ''], $mobileError],
+            'empty clientRequestId'           => [['clientRequestId' => '  '], "The 'clientRequestId' field cannot be empty."],
+            'non-string clientRequestId'      => [['clientRequestId' => 42], "The 'clientRequestId' field must be a string."],
+            'empty smsServerRequestId item'   => [
+                ['smsServerRequestId' => ['4e5aa0c6-58c1-4e3b-a54f-0b3e5d5b9c1d', '']],
+                "The 'smsServerRequestId' field cannot hold empty or non-string values.",
+            ],
+            'integer smsServerRequestId'      => [
+                ['smsServerRequestId' => [1396522]],
+                "The 'smsServerRequestId' field cannot hold empty or non-string values.",
+            ],
+            'too many smsServerRequestIds'    => [
+                ['smsServerRequestId' => array_fill(0, 101, '4e5aa0c6-58c1-4e3b-a54f-0b3e5d5b9c1d')],
+                "The 'smsServerRequestId' field can hold at most 100 ids.",
+            ],
+            'empty smsRequestScheduleId'      => [['smsRequestScheduleId' => ' '], "The 'smsRequestScheduleId' field cannot be empty."],
+            'string returnMessageContent'     => [['returnMessageContent' => 'true'], "The 'returnMessageContent' field must be a boolean."],
+            'empty cursor'                    => [['cursor' => '  '], "The 'cursor' field cannot be empty."],
+            'unknown field'                   => [['page' => 2], 'Unexpected messages query field: page.'],
+            'unknown fields'                  => [['page' => 2, 'q' => 'x'], 'Unexpected messages query fields: page, q.'],
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $data
+     */
+    #[DataProvider('invalidMessagesQueryProvider')]
+    public function testMessagesQueryRejectsInvalidParameters(array $data, string $message): void
+    {
+        $this->expectException(RayoException::class);
+        $this->expectExceptionMessage($message);
+
+        MessagesQuery::fromArray($data);
+    }
+
+    public function testMessagesQueryAcceptsOneHundredSmsServerRequestIds(): void
+    {
+        $ids = array_fill(0, 100, '4e5aa0c6-58c1-4e3b-a54f-0b3e5d5b9c1d');
+
+        $this->assertCount(100, (new MessagesQuery(smsServerRequestId: $ids))->getSmsServerRequestId() ?? []);
+    }
+
+    public function testMessage(): void
+    {
+        $data = [
+            'id'                                => '019ae21c-46c0-7c3a-9b1e-5f0e8a3d2c71',
+            'smsServerRequestId'                => '4e5aa0c6-58c1-4e3b-a54f-0b3e5d5b9c1d',
+            'smsRequestScheduleId'              => 'e0b107da-669a-40f5-b4d0-24fc70409307',
+            'clientRequestId'                   => 'order-42',
+            'senderId'                          => 'SENDERID',
+            'mobileNumber'                      => '306900000001',
+            'message'                           => '**********',
+            'masked'                            => true,
+            'status'                            => 'delivered',
+            'errorDescription'                  => null,
+            'credits'                           => 1.5,
+            'createdAtUtc'                      => '2026-12-01T08:15:30Z',
+            'createdAtInUserTimeZone'           => '2026-12-01T10:15:30+02:00',
+            'lastStatusUpdatedAtUtc'            => '2026-12-01T08:15:42Z',
+            'lastStatusUpdatedAtInUserTimeZone' => '2026-12-01T10:15:42+02:00',
+        ];
+
+        $message = Message::fromArray($data);
+
+        $this->assertSame('019ae21c-46c0-7c3a-9b1e-5f0e8a3d2c71', $message->getId());
+        $this->assertSame('4e5aa0c6-58c1-4e3b-a54f-0b3e5d5b9c1d', $message->getSmsServerRequestId());
+        $this->assertSame('e0b107da-669a-40f5-b4d0-24fc70409307', $message->getSmsRequestScheduleId());
+        $this->assertSame('order-42', $message->getClientRequestId());
+        $this->assertSame('SENDERID', $message->getSenderId());
+        $this->assertSame('306900000001', $message->getMobileNumber());
+        $this->assertTrue($message->hasMessageContent());
+        $this->assertSame('**********', $message->getMessage());
+        $this->assertTrue($message->isMasked());
+        $this->assertSame(DeliveryStatus::DELIVERED, $message->getStatus());
+        $this->assertNull($message->getErrorDescription());
+        $this->assertSame(1.5, $message->getCredits());
+        $this->assertSame('2026-12-01T08:15:30Z', $message->getCreatedAtUtc());
+        $this->assertSame('2026-12-01T10:15:30+02:00', $message->getCreatedAtInUserTimeZone());
+        $this->assertSame('2026-12-01T08:15:42Z', $message->getLastStatusUpdatedAtUtc());
+        $this->assertSame('2026-12-01T10:15:42+02:00', $message->getLastStatusUpdatedAtInUserTimeZone());
+        $this->assertTrue($message->isDelivered());
+        $this->assertTrue($message->isFinalStatus());
+        $this->assertSame($data, $message->toArray());
+        $this->assertSame($data, $message->jsonSerialize());
+        $this->assertSame('order-42', $message['clientRequestId']);
+        $this->assertTrue(isset($message['masked']));
+    }
+
+    public function testMessageWithoutContentAndWithNullIds(): void
+    {
+        $message = Message::fromArray([
+            'id'                   => '019ae21c-46c0-7c3a-9b1e-5f0e8a3d2c71',
+            'smsServerRequestId'   => null,
+            'smsRequestScheduleId' => null,
+            'clientRequestId'      => null,
+            'status'               => 'new',
+            'errorDescription'     => null,
+            'credits'              => 0,
+        ]);
+
+        $this->assertNull($message->getSmsServerRequestId());
+        $this->assertNull($message->getSmsRequestScheduleId());
+        $this->assertNull($message->getClientRequestId());
+        $this->assertFalse($message->hasMessageContent());
+        $this->assertNull($message->getMessage());
+        $this->assertFalse($message->isMasked());
+        $this->assertSame(0.0, $message->getCredits());
+        $this->assertFalse($message->isFinalStatus());
+        $this->assertFalse(isset($message['message']));
+    }
+
+    public function testMessagesResponseOnLastPage(): void
+    {
+        $response = MessagesResponse::fromArray([
+            'requestId'  => 'req-1',
+            'timeZone'   => 'Europe/Athens',
+            'messages'   => [['id' => 'a'], 'not-a-message', ['id' => 'b']],
+            'pagination' => ['limit' => 100, 'sort' => 'desc', 'hasMore' => false, 'nextCursor' => null],
+        ]);
+
+        $this->assertSame('req-1', $response->getRequestId());
+        $this->assertSame('Europe/Athens', $response->getTimeZone());
+        $this->assertSame(['a', 'b'], array_map(
+            static fn (Message $message): string => $message->getId(),
+            $response->getMessages()
+        ));
+        $this->assertSame(100, $response->getLimit());
+        $this->assertSame('desc', $response->getSort());
+        $this->assertFalse($response->hasMore());
+        $this->assertNull($response->getNextCursor());
+        $this->assertSame(100, $response['pagination']['limit']);
+    }
+
+    public function testImmutabilityOnMessageModels(): void
+    {
+        $message = new Message(['id' => 'a']);
+        $response = new MessagesResponse(['requestId' => 'req-1']);
+
+        try {
+            $message['id'] = 'b';
+            $this->fail('Expected RayoException to be thrown.');
+        } catch (RayoException $e) {
+            $this->assertSame('Message is immutable.', $e->getMessage());
+        }
+
+        $this->expectException(RayoException::class);
+        $this->expectExceptionMessage('MessagesResponse is immutable.');
+        unset($response['requestId']);
     }
 }

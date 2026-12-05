@@ -12,6 +12,9 @@ use GuzzleHttp\Exception\RequestException;
 use Rayo\SmsSdk\Exceptions\RayoException;
 use Rayo\SmsSdk\Models\BalanceResponse;
 use Rayo\SmsSdk\Models\DeleteScheduleResponse;
+use Rayo\SmsSdk\Models\Message;
+use Rayo\SmsSdk\Models\MessagesQuery;
+use Rayo\SmsSdk\Models\MessagesResponse;
 use Rayo\SmsSdk\Models\ScheduleStateChangeResponse;
 use Rayo\SmsSdk\Models\SmsCreditSale;
 use Rayo\SmsSdk\Models\SmsCreditSalesQuery;
@@ -221,6 +224,78 @@ class Client
         }
 
         throw new RayoException('Query must be an instance of SmsCreditSalesQuery or an associative array.');
+    }
+
+    /**
+     * List one page of the messages your account has sent, with their delivery status (`GET /v1/messages`).
+     *
+     * To get the next page, call again with the same query and the response's next cursor:
+     * `$query->withCursor($page->getNextCursor())`. iterateMessages() does this for you.
+     *
+     * @param MessagesQuery|array<string, mixed> $query MessagesQuery model or associative array with the optional
+     *                                                  keys sort, limit, dateFrom, dateTo, status, mobileNumber,
+     *                                                  clientRequestId, smsServerRequestId, smsRequestScheduleId,
+     *                                                  returnMessageContent, cursor
+     * @return MessagesResponse
+     * @throws RayoException
+     */
+    public function listMessages($query = []): MessagesResponse
+    {
+        $data = $this->request('GET', 'messages', [
+            'query' => self::messagesQuery($query)->toArray(),
+        ]);
+
+        return MessagesResponse::fromArray($data);
+    }
+
+    /**
+     * Iterate over every message that matches the query, fetching the pages (`GET /v1/messages`)
+     * one at a time as they are needed.
+     *
+     * @param MessagesQuery|array<string, mixed> $query MessagesQuery model or associative array; see listMessages()
+     * @return Generator<int, Message, mixed, void>
+     * @throws RayoException On an invalid query when called, and on a failed page request while iterating.
+     */
+    public function iterateMessages($query = []): Generator
+    {
+        // Validate now rather than when iteration starts.
+        return $this->iterateMessagePages(self::messagesQuery($query));
+    }
+
+    /**
+     * @return Generator<int, Message, mixed, void>
+     * @throws RayoException
+     */
+    private function iterateMessagePages(MessagesQuery $pageQuery): Generator
+    {
+        do {
+            $page = $this->listMessages($pageQuery);
+            foreach ($page->getMessages() as $message) {
+                yield $message;
+            }
+
+            $nextCursor = $page->getNextCursor();
+            if ($nextCursor !== null) {
+                $pageQuery = $pageQuery->withCursor($nextCursor);
+            }
+        } while ($nextCursor !== null);
+    }
+
+    /**
+     * @param mixed $query
+     * @throws RayoException
+     */
+    private static function messagesQuery($query): MessagesQuery
+    {
+        if ($query instanceof MessagesQuery) {
+            return $query;
+        }
+
+        if (is_array($query)) {
+            return MessagesQuery::fromArray($query);
+        }
+
+        throw new RayoException('Query must be an instance of MessagesQuery or an associative array.');
     }
 
     /**
