@@ -8,6 +8,12 @@ use ArrayAccess;
 use JsonSerializable;
 use Rayo\SmsSdk\Exceptions\RayoException;
 
+/**
+ * The delivery status report that the server sends to your Callback URL.
+ *
+ * Every id is a string: `smsServerRequestId` and `internalSmsOutDeliveryId` are UUIDs. Callbacks sent
+ * before they became UUIDs carried them as JSON numbers, which are still returned as strings.
+ */
 class CallbackPayload implements ArrayAccess, JsonSerializable
 {
     private string $smsServerRequestId;
@@ -74,6 +80,9 @@ class CallbackPayload implements ArrayAccess, JsonSerializable
         return new self($params);
     }
 
+    /**
+     * Identifier (a UUID) of the request that sent the SMS: the `smsServerRequestId` that sendSms() returned.
+     */
     public function getSmsServerRequestId(): string
     {
         return $this->smsServerRequestId;
@@ -84,6 +93,9 @@ class CallbackPayload implements ArrayAccess, JsonSerializable
         return $this->clientRequestId;
     }
 
+    /**
+     * Identifier (a UUID) of the SMS sent out: the `id` that `GET /v1/messages` returns.
+     */
     public function getInternalSmsOutDeliveryId(): string
     {
         return $this->internalSmsOutDeliveryId;

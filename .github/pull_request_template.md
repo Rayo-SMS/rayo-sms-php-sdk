@@ -15,4 +15,5 @@
 - [ ] Unit tests have been added or updated in `tests/`
 - [ ] `composer validate --strict` and `composer test` pass locally
 - [ ] Documentation (`README.md`) has been updated if public APIs changed
+- [ ] `CHANGELOG.md` has an entry under `[Unreleased]` if users of the SDK can notice the change
 - [ ] No specific business domain names (use `<base-url>`) or real credentials/phone numbers are included

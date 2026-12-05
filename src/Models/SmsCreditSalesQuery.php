@@ -4,11 +4,10 @@ declare(strict_types=1);
 
 namespace Rayo\SmsSdk\Models;
 
-use DateTimeImmutable;
 use DateTimeInterface;
 use JsonSerializable;
 use Rayo\SmsSdk\Exceptions\RayoException;
-use Rayo\SmsSdk\Support\Rfc3339;
+use Rayo\SmsSdk\Support\ListQuery;
 
 /**
  * Query parameters of `GET /v1/sms_credit_sales`. Every parameter is optional.
@@ -18,8 +17,8 @@ use Rayo\SmsSdk\Support\Rfc3339;
  */
 class SmsCreditSalesQuery implements JsonSerializable
 {
-    public const SORT_ASC = 'asc';
-    public const SORT_DESC = 'desc';
+    public const SORT_ASC = ListQuery::SORT_ASC;
+    public const SORT_DESC = ListQuery::SORT_DESC;
 
     private const ALLOWED_FIELDS = ['sort', 'dateFrom', 'dateTo', 'cursor'];
 
@@ -37,18 +36,11 @@ class SmsCreditSalesQuery implements JsonSerializable
      */
     public function __construct(?string $sort = null, $dateFrom = null, $dateTo = null, ?string $cursor = null)
     {
-        $this->sort = self::normalizeSort($sort);
-        $this->dateFrom = self::normalizeDateTime($dateFrom, 'dateFrom');
-        $this->dateTo = self::normalizeDateTime($dateTo, 'dateTo');
-        $this->cursor = self::normalizeCursor($cursor);
-
-        if (
-            $this->dateFrom !== null
-            && $this->dateTo !== null
-            && new DateTimeImmutable($this->dateFrom) >= new DateTimeImmutable($this->dateTo)
-        ) {
-            throw new RayoException("The 'dateFrom' field must be before 'dateTo'.");
-        }
+        $this->sort = ListQuery::normalizeSort($sort);
+        $this->dateFrom = ListQuery::normalizeDateTime($dateFrom, 'dateFrom');
+        $this->dateTo = ListQuery::normalizeDateTime($dateTo, 'dateTo');
+        $this->cursor = ListQuery::normalizeCursor($cursor);
+        ListQuery::assertWindow($this->dateFrom, $this->dateTo);
     }
 
     /**
@@ -57,20 +49,8 @@ class SmsCreditSalesQuery implements JsonSerializable
      */
     public static function fromArray(array $data): self
     {
-        $unexpectedFields = array_values(array_diff(array_keys($data), self::ALLOWED_FIELDS));
-        if ($unexpectedFields !== []) {
-            throw new RayoException(sprintf(
-                'Unexpected SMS credit sales query field%s: %s.',
-                count($unexpectedFields) === 1 ? '' : 's',
-                implode(', ', $unexpectedFields)
-            ));
-        }
-
-        foreach (['sort', 'cursor'] as $field) {
-            if (isset($data[$field]) && !is_string($data[$field])) {
-                throw new RayoException(sprintf("The '%s' field must be a string.", $field));
-            }
-        }
+        ListQuery::assertKnownFields($data, self::ALLOWED_FIELDS, 'SMS credit sales');
+        ListQuery::assertStringFields($data, ['sort', 'cursor']);
 
         return new self(
             $data['sort'] ?? null,
@@ -89,7 +69,7 @@ class SmsCreditSalesQuery implements JsonSerializable
     public function withCursor(?string $cursor): self
     {
         $copy = clone $this;
-        $copy->cursor = self::normalizeCursor($cursor);
+        $copy->cursor = ListQuery::normalizeCursor($cursor);
 
         return $copy;
     }
@@ -136,63 +116,5 @@ class SmsCreditSalesQuery implements JsonSerializable
     public function jsonSerialize(): array
     {
         return $this->toArray();
-    }
-
-    /**
-     * @throws RayoException
-     */
-    private static function normalizeSort(?string $sort): ?string
-    {
-        if ($sort === null) {
-            return null;
-        }
-
-        $trimmed = trim($sort);
-        if ($trimmed !== self::SORT_ASC && $trimmed !== self::SORT_DESC) {
-            throw new RayoException("The 'sort' field must be 'asc' or 'desc'.");
-        }
-
-        return $trimmed;
-    }
-
-    /**
-     * @param mixed $value
-     * @throws RayoException
-     */
-    private static function normalizeDateTime($value, string $field): ?string
-    {
-        if ($value === null) {
-            return null;
-        }
-
-        if ($value instanceof DateTimeInterface) {
-            return Rfc3339::format($value);
-        }
-
-        if (is_string($value) && Rfc3339::isValid(trim($value))) {
-            return trim($value);
-        }
-
-        throw new RayoException(sprintf(
-            "The '%s' field must be an RFC 3339 date-time with an offset (e.g. 2026-12-01T00:00:00+02:00) or a DateTimeInterface.",
-            $field
-        ));
-    }
-
-    /**
-     * @throws RayoException
-     */
-    private static function normalizeCursor(?string $cursor): ?string
-    {
-        if ($cursor === null) {
-            return null;
-        }
-
-        $trimmed = trim($cursor);
-        if ($trimmed === '') {
-            throw new RayoException("The 'cursor' field cannot be empty. Omit it to get the first page.");
-        }
-
-        return $trimmed;
     }
 }

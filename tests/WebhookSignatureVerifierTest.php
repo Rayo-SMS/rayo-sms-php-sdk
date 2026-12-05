@@ -19,7 +19,7 @@ class WebhookSignatureVerifierTest extends TestCase
         $method = 'POST';
         $contentType = 'application/json';
         $requestPath = '/webhooks/sms-delivery';
-        $payload = '{"smsServerRequestId":"1396522","status":"delivered"}';
+        $payload = '{"smsServerRequestId":"cc479845-0f15-4ae7-b645-6ef6489868c1","internalSmsOutDeliveryId":"019ae21c-46c0-7c3a-9b1e-5f0e8a3d2c71","status":"delivered"}';
         $dateHeader = 'Wed, 21 Oct 2026 07:55:00 GMT';
 
         $expectedStringToSign = implode(',', [
@@ -120,7 +120,7 @@ class WebhookSignatureVerifierTest extends TestCase
 
     public function testVerifyPsr7PostRequest(): void
     {
-        $body = '{"smsServerRequestId":"1396522","status":"delivered"}';
+        $body = '{"smsServerRequestId":"cc479845-0f15-4ae7-b645-6ef6489868c1","internalSmsOutDeliveryId":"019ae21c-46c0-7c3a-9b1e-5f0e8a3d2c71","status":"delivered"}';
         $date = 'Wed, 21 Oct 2026 07:55:00 GMT';
         $signature = WebhookSignatureVerifier::computeSignature(
             self::TEST_SECRET,

@@ -16,6 +16,9 @@ use Rayo\SmsSdk\Exceptions\RayoException;
 use Rayo\SmsSdk\Models\BalanceResponse;
 use Rayo\SmsSdk\Models\DeleteScheduleResponse;
 use Rayo\SmsSdk\Models\DeliveryStatus;
+use Rayo\SmsSdk\Models\Message;
+use Rayo\SmsSdk\Models\MessagesQuery;
+use Rayo\SmsSdk\Models\MessagesResponse;
 use Rayo\SmsSdk\Models\ScheduleStateChangeResponse;
 use Rayo\SmsSdk\Models\SmsCreditSale;
 use Rayo\SmsSdk\Models\SmsCreditSalesQuery;
@@ -268,14 +271,14 @@ class ClientTest extends TestCase
             [
                 'smsServerRequestId'       => 'cc479845-0f15-4ae7-b645-6ef6489868c1',
                 'clientRequestId'          => '20240316203045',
-                'internalSmsOutDeliveryId' => '1065597',
+                'internalSmsOutDeliveryId' => '019ae21c-46c0-7c3a-9b1e-5f0e8a3d2c71',
                 'mobileNumber'             => '306900000001',
                 'status'                   => DeliveryStatus::DELIVERED,
             ],
             [
                 'smsServerRequestId'       => 'cc479845-0f15-4ae7-b645-6ef6489868c1',
                 'clientRequestId'          => '20240316203045',
-                'internalSmsOutDeliveryId' => '1065598',
+                'internalSmsOutDeliveryId' => '019ae21c-46c0-7c3a-9b1e-5f0e8a3d2c72',
                 'mobileNumber'             => '306900000002',
                 'status'                   => DeliveryStatus::SENT,
             ],
@@ -292,7 +295,7 @@ class ClientTest extends TestCase
 
         $this->assertSame('cc479845-0f15-4ae7-b645-6ef6489868c1', $statuses[0]->getSmsServerRequestId());
         $this->assertSame('20240316203045', $statuses[0]->getClientRequestId());
-        $this->assertSame('1065597', $statuses[0]->getInternalSmsOutDeliveryId());
+        $this->assertSame('019ae21c-46c0-7c3a-9b1e-5f0e8a3d2c71', $statuses[0]->getInternalSmsOutDeliveryId());
         $this->assertSame('306900000001', $statuses[0]->getMobileNumber());
         $this->assertSame(DeliveryStatus::DELIVERED, $statuses[0]->getStatus());
         $this->assertTrue($statuses[0]->isDelivered());
@@ -316,7 +319,7 @@ class ClientTest extends TestCase
             [
                 'smsServerRequestId'       => 'cc479845-0f15-4ae7-b645-6ef6489868c1',
                 'clientRequestId'          => 'client-123',
-                'internalSmsOutDeliveryId' => '1065597',
+                'internalSmsOutDeliveryId' => '019ae21c-46c0-7c3a-9b1e-5f0e8a3d2c71',
                 'mobileNumber'             => '306900000001',
                 'status'                   => DeliveryStatus::NEW,
             ],
@@ -744,6 +747,252 @@ class ClientTest extends TestCase
         $this->expectExceptionMessage("The 'sort' field must be 'asc' or 'desc'.");
 
         $client->iterateSmsCreditSales(['sort' => 'newest']);
+    }
+
+    /**
+     * @param array<int, array<string, mixed>> $messages
+     * @return array<string, mixed>
+     */
+    private static function messagesPage(array $messages, ?string $nextCursor, string $sort = 'asc', int $limit = 25): array
+    {
+        return [
+            'requestId'  => '7d6939ec-7213-4bf9-9b41-2902b54cfa71',
+            'timeZone'   => 'Europe/Athens',
+            'messages'   => $messages,
+            'pagination' => [
+                'limit'      => $limit,
+                'sort'       => $sort,
+                'hasMore'    => $nextCursor !== null,
+                'nextCursor' => $nextCursor,
+            ],
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private static function messageRow(string $id): array
+    {
+        return [
+            'id'                                => $id,
+            'smsServerRequestId'                => '4e5aa0c6-58c1-4e3b-a54f-0b3e5d5b9c1d',
+            'smsRequestScheduleId'              => null,
+            'clientRequestId'                   => 'order-42',
+            'senderId'                          => 'SENDERID',
+            'mobileNumber'                      => '306900000001',
+            'status'                            => 'delivered',
+            'errorDescription'                  => null,
+            'credits'                           => 1.0,
+            'createdAtUtc'                      => '2026-12-01T08:15:30Z',
+            'createdAtInUserTimeZone'           => '2026-12-01T10:15:30+02:00',
+            'lastStatusUpdatedAtUtc'            => '2026-12-01T08:15:42Z',
+            'lastStatusUpdatedAtInUserTimeZone' => '2026-12-01T10:15:42+02:00',
+        ];
+    }
+
+    public function testListMessages(): void
+    {
+        $history = [];
+        $messageId = '019ae21c-46c0-7c3a-9b1e-5f0e8a3d2c71';
+        $client = $this->createMockClient([
+            new Response(200, ['Content-Type' => 'application/json'], (string) json_encode(
+                self::messagesPage([self::messageRow($messageId)], 'next-page-cursor', 'desc', 100)
+            )),
+        ], $history);
+
+        $page = $client->listMessages([
+            'sort'                 => 'desc',
+            'limit'                => 100,
+            'dateFrom'             => '2026-12-01T00:00:00+02:00',
+            'dateTo'               => new DateTimeImmutable('2027-01-01T00:00:00+02:00'),
+            'status'               => [DeliveryStatus::NOT_DELIVERED, DeliveryStatus::ERROR],
+            'mobileNumber'         => '+306900000001',
+            'returnMessageContent' => true,
+        ]);
+
+        $this->assertInstanceOf(MessagesResponse::class, $page);
+        $this->assertSame('7d6939ec-7213-4bf9-9b41-2902b54cfa71', $page->getRequestId());
+        $this->assertSame('Europe/Athens', $page->getTimeZone());
+        $this->assertSame(100, $page->getLimit());
+        $this->assertSame('desc', $page->getSort());
+        $this->assertTrue($page->hasMore());
+        $this->assertSame('next-page-cursor', $page->getNextCursor());
+        $this->assertCount(1, $page->getMessages());
+        $this->assertSame($messageId, $page->getMessages()[0]->getId());
+        $this->assertSame('4e5aa0c6-58c1-4e3b-a54f-0b3e5d5b9c1d', $page->getMessages()[0]->getSmsServerRequestId());
+        $this->assertSame($messageId, $page['messages'][0]['id']);
+
+        $request = $history[0]['request'];
+        $this->assertSame('GET', $request->getMethod());
+        $this->assertSame('/v1/messages', $request->getUri()->getPath());
+        // The + of an offset or of a mobile number must reach the server as %2B, not as a space.
+        $this->assertSame(
+            'sort=desc&limit=100&dateFrom=2026-12-01T00%3A00%3A00%2B02%3A00&dateTo=2027-01-01T00%3A00%3A00%2B02%3A00'
+            . '&status=not_delivered%2Cerror&mobileNumber=%2B306900000001&returnMessageContent=true',
+            $request->getUri()->getQuery()
+        );
+        $this->assertSame('Bearer ' . self::TEST_API_KEY, $request->getHeaderLine('Authorization'));
+        $this->assertSame('application/json', $request->getHeaderLine('Accept'));
+    }
+
+    public function testListMessagesWithoutQuerySendsNoParameters(): void
+    {
+        $history = [];
+        $client = $this->createMockClient([
+            new Response(200, ['Content-Type' => 'application/json'], (string) json_encode(self::messagesPage([], null))),
+        ], $history);
+
+        $page = $client->listMessages();
+
+        $this->assertSame([], $page->getMessages());
+        $this->assertFalse($page->hasMore());
+        $this->assertNull($page->getNextCursor());
+        $this->assertSame('https://api.example.invalid/v1/messages', (string) $history[0]['request']->getUri());
+    }
+
+    public function testListMessagesAcceptsQueryModel(): void
+    {
+        $history = [];
+        $client = $this->createMockClient([
+            new Response(200, ['Content-Type' => 'application/json'], (string) json_encode(self::messagesPage([], null))),
+        ], $history);
+
+        $client->listMessages(new MessagesQuery(
+            clientRequestId: 'order 42',
+            smsServerRequestId: ['4e5aa0c6-58c1-4e3b-a54f-0b3e5d5b9c1d', '019ae21c-0000-7000-8000-000000000001'],
+            smsRequestScheduleId: 'e0b107da-669a-40f5-b4d0-24fc70409307',
+            returnMessageContent: false,
+            cursor: 'abc-cursor'
+        ));
+
+        $this->assertSame(
+            'clientRequestId=order%2042'
+            . '&smsServerRequestId=4e5aa0c6-58c1-4e3b-a54f-0b3e5d5b9c1d%2C019ae21c-0000-7000-8000-000000000001'
+            . '&smsRequestScheduleId=e0b107da-669a-40f5-b4d0-24fc70409307&returnMessageContent=false&cursor=abc-cursor',
+            $history[0]['request']->getUri()->getQuery()
+        );
+    }
+
+    public function testListMessagesRejectsInvalidQueryWithoutSendingRequest(): void
+    {
+        $history = [];
+        $client = $this->createMockClient([], $history);
+
+        try {
+            $client->listMessages(['limit' => 500]);
+            $this->fail('Expected RayoException to be thrown.');
+        } catch (RayoException $e) {
+            $this->assertSame("The 'limit' field must be from 1 to 100.", $e->getMessage());
+        }
+
+        $this->assertSame([], $history);
+    }
+
+    public function testListMessagesRejectsNonArrayQuery(): void
+    {
+        $client = $this->createMockClient([]);
+
+        $this->expectException(RayoException::class);
+        $this->expectExceptionMessage('Query must be an instance of MessagesQuery or an associative array.');
+
+        $client->listMessages('sort=desc');
+    }
+
+    public function testListMessagesError422(): void
+    {
+        $error = 'smsServerRequestId must be a comma-separated list of UUIDs';
+        $client = $this->createMockClient([
+            new Response(422, ['Content-Type' => 'application/json'], (string) json_encode([
+                'result' => [
+                    'username'          => 'demo_user',
+                    'resultCode'        => '0',
+                    'resultDescription' => 'ERROR: ' . $error,
+                ],
+                'error' => $error,
+            ])),
+        ]);
+
+        try {
+            $client->listMessages(['smsServerRequestId' => '1396522']);
+            $this->fail('Expected RayoException to be thrown.');
+        } catch (RayoException $e) {
+            $this->assertSame(422, $e->getStatusCode());
+            $this->assertSame($error, $e->getErrorMessage());
+            $this->assertSame('0', $e->getResultCode());
+            $this->assertSame('ERROR: ' . $error, $e->getResultDescription());
+        }
+    }
+
+    public function testListMessagesError401(): void
+    {
+        $client = $this->createMockClient([new Response(401, [], '')]);
+
+        try {
+            $client->listMessages();
+            $this->fail('Expected RayoException to be thrown.');
+        } catch (RayoException $e) {
+            $this->assertSame(401, $e->getStatusCode());
+        }
+    }
+
+    public function testIterateMessagesFollowsCursorsWithSameQuery(): void
+    {
+        $history = [];
+        $client = $this->createMockClient([
+            new Response(200, ['Content-Type' => 'application/json'], (string) json_encode(self::messagesPage(
+                [self::messageRow('00000000-0000-0000-0000-000000000001'), self::messageRow('00000000-0000-0000-0000-000000000002')],
+                'cursor-page-2',
+                'desc',
+                2
+            ))),
+            new Response(200, ['Content-Type' => 'application/json'], (string) json_encode(self::messagesPage(
+                [self::messageRow('00000000-0000-0000-0000-000000000003')],
+                null,
+                'desc',
+                2
+            ))),
+        ], $history);
+
+        $messages = $client->iterateMessages(['sort' => 'desc', 'limit' => 2, 'status' => 'delivered']);
+        $ids = array_map(static fn (Message $message): string => $message->getId(), iterator_to_array($messages));
+
+        $this->assertSame([
+            '00000000-0000-0000-0000-000000000001',
+            '00000000-0000-0000-0000-000000000002',
+            '00000000-0000-0000-0000-000000000003',
+        ], $ids);
+        $this->assertCount(2, $history);
+        $this->assertSame('sort=desc&limit=2&status=delivered', $history[0]['request']->getUri()->getQuery());
+        $this->assertSame(
+            'sort=desc&limit=2&status=delivered&cursor=cursor-page-2',
+            $history[1]['request']->getUri()->getQuery()
+        );
+    }
+
+    public function testIterateMessagesFetchesPagesLazily(): void
+    {
+        $history = [];
+        $client = $this->createMockClient([
+            new Response(200, ['Content-Type' => 'application/json'], (string) json_encode(
+                self::messagesPage([self::messageRow('00000000-0000-0000-0000-000000000001')], 'cursor-page-2')
+            )),
+        ], $history);
+
+        $messages = $client->iterateMessages();
+        $this->assertSame([], $history);
+
+        $this->assertSame('00000000-0000-0000-0000-000000000001', $messages->current()->getId());
+        $this->assertCount(1, $history);
+    }
+
+    public function testIterateMessagesValidatesQueryWhenCalled(): void
+    {
+        $client = $this->createMockClient([]);
+
+        $this->expectException(RayoException::class);
+        $this->expectExceptionMessage("The 'status' field must hold only delivery statuses");
+
+        $client->iterateMessages(['status' => 'bounced']);
     }
 
     public function testError422UnprocessableEntityParsesStructuredDetails(): void

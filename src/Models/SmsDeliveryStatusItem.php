@@ -49,6 +49,9 @@ class SmsDeliveryStatusItem implements ArrayAccess, JsonSerializable
         return $this->clientRequestId;
     }
 
+    /**
+     * Identifier (a UUID) of the SMS sent out: the `id` that `GET /v1/messages` returns.
+     */
     public function getInternalSmsOutDeliveryId(): string
     {
         return $this->internalSmsOutDeliveryId;
