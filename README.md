@@ -1,6 +1,6 @@
 # Rayo SMS PHP SDK
 
-Official PHP SDK for the Rayo SMS Gateway API. Easily integrate Web-to-SMS functionality, schedule one-off or recurring SMS deliveries, disable, enable, or delete schedules, fetch account credit balances, list credit orders, track delivery statuses, and verify webhook callbacks in your PHP applications.
+Official PHP SDK for the Rayo SMS Gateway API. Easily integrate Web-to-SMS functionality, schedule one-off or recurring SMS deliveries, disable, enable, or delete schedules, fetch account credit balances, list credit orders, list sent messages, track delivery statuses, and verify webhook callbacks in your PHP applications.
 
 ## Requirements
 
@@ -293,7 +293,102 @@ Invalid parameters that reach the server, such as a cursor issued for another `s
 
 ---
 
-### 7. Checking SMS Delivery Status (`GET /v1/check_status`)
+### 7. Listing Messages (`GET /v1/messages`)
+
+List the SMS messages your account has sent, with their delivery status. Every parameter is optional, and the filters combine: a message is returned only when it matches every filter you set.
+
+| Parameter | Description |
+| --- | --- |
+| `sort` | `asc` (the default) returns the oldest messages first, `desc` the newest first. Messages are sorted by the time they were created. |
+| `limit` | The maximum number of messages in a page, from `1` to `100`. The server's default is `25`. |
+| `dateFrom` | Only messages created at or after this moment. |
+| `dateTo` | Only messages created before this moment: `dateTo` itself is excluded. Must be later than `dateFrom`. |
+| `status` | Only messages in one of these delivery statuses: an array of `DeliveryStatus` constants, or a comma-separated string such as `'not_delivered,unknown_delivery'`. |
+| `mobileNumber` | Only messages sent to a mobile number that ends with these digits, e.g. `306912345678`, `6912345678` or `5678`. Digits only, optionally after a `+`. |
+| `clientRequestId` | Only messages whose `clientRequestId` is exactly this value (case-sensitive). |
+| `smsServerRequestId` | Only messages of these requests: up to 100 `smsServerRequestId`s, as an array or a comma-separated string. |
+| `smsRequestScheduleId` | Only messages sent by this schedule. |
+| `returnMessageContent` | `true` also returns the text of each message and whether it has been masked. `false` (the default) leaves both out. |
+| `cursor` | The next cursor of the previous page. Omit it for the first page. |
+
+`dateFrom` and `dateTo` take a `DateTimeInterface` or an RFC 3339 string with its offset, as for credit orders. The SDK validates the parameters before it sends the request, sends lists comma-separated and `returnMessageContent` as `true` or `false`, and URL-encodes the `+` of an offset or of a mobile number for you.
+
+#### Iterating Over All Messages
+
+`iterateMessages()` fetches the pages one at a time, as you consume them, and yields each message as a `Message`:
+
+```php
+use DateTimeImmutable;
+use DateTimeZone;
+use Rayo\SmsSdk\Models\DeliveryStatus;
+
+$athens = new DateTimeZone('Europe/Athens');
+
+$messages = $client->iterateMessages([
+    'limit'    => 100,
+    'dateFrom' => new DateTimeImmutable('2026-12-01 00:00:00', $athens),
+    'dateTo'   => new DateTimeImmutable('2027-01-01 00:00:00', $athens),
+    'status'   => [DeliveryStatus::NOT_DELIVERED, DeliveryStatus::ERROR],
+]);
+
+foreach ($messages as $message) {
+    echo sprintf(
+        "%s | %s | %s | %s | %.2f credits | %s\n",
+        $message->getCreatedAtInUserTimeZone(),
+        $message->getId(),
+        $message->getMobileNumber(),
+        $message->getStatus(),
+        $message->getCredits(),
+        $message->getErrorDescription() ?? '-'
+    );
+}
+```
+
+#### Fetching One Page at a Time
+
+`listMessages()` returns one page as a `MessagesResponse`. To get the next page, send the same query again with the page's next cursor:
+
+```php
+use Rayo\SmsSdk\Models\MessagesQuery;
+
+$query = new MessagesQuery(
+    sort: MessagesQuery::SORT_DESC,
+    mobileNumber: '+306912345678',
+    returnMessageContent: true
+);
+
+do {
+    $page = $client->listMessages($query);
+
+    foreach ($page->getMessages() as $message) {
+        echo $message->getMessage() . PHP_EOL; // a row of * once the text has been masked
+    }
+
+    if ($page->getNextCursor() !== null) {
+        $query = $query->withCursor($page->getNextCursor()); // keeps the same sort and filters
+    }
+} while ($page->getNextCursor() !== null);
+```
+
+Each page also exposes `getRequestId()`, `getTimeZone()` (the IANA time zone of your account, used for the `...InUserTimeZone` timestamps), `getLimit()`, `getSort()` and `hasMore()`. Treat the cursor as opaque.
+
+Each `Message` has:
+
+- `getId()`: the message's id, which the delivery status callback sends as `internalSmsOutDeliveryId`.
+- `getSmsServerRequestId()`: the id of the request that sent it, or `null` for some messages sent before June 2016.
+- `getSmsRequestScheduleId()`: the schedule that sent it, or `null` if it was not scheduled.
+- `getClientRequestId()`, `getSenderId()`, `getMobileNumber()`, `getStatus()` and `getErrorDescription()`.
+- `getCredits()`: the credits charged, which stay `0` until the message has been sent out (`sent`, `delivered`, `not_delivered`, `unknown_delivery`).
+- `getCreatedAtUtc()`, `getCreatedAtInUserTimeZone()`, `getLastStatusUpdatedAtUtc()` and `getLastStatusUpdatedAtInUserTimeZone()`.
+- `isDelivered()` and `isFinalStatus()`.
+
+`getMessage()` and `isMasked()` are filled only when the query sets `returnMessageContent` to `true`; otherwise `getMessage()` is `null`, `isMasked()` is `false` and `hasMessageContent()` is `false`.
+
+Invalid parameters that reach the server, such as a `smsServerRequestId` that is not a UUID or a cursor issued for another `sort`, throw a `RayoException` with HTTP status `422`.
+
+---
+
+### 8. Checking SMS Delivery Status (`GET /v1/check_status`)
 
 Query the delivery status of all outgoing messages belonging to an SMS request by **either** `smsServerRequestId` **or** `clientRequestId` (not both):
 
@@ -336,7 +431,7 @@ foreach ($deliveries as $item) {
 
 ---
 
-### 8. Verifying Webhook Delivery Callbacks
+### 9. Verifying Webhook Delivery Callbacks
 
 When `callbackWhenProcessedFlag` is set to `true` and a Callback URL is configured under **Actions -> Settings -> Callbacks API**, the server sends signed `GET` or `POST` webhook requests to your endpoint.
 
@@ -377,6 +472,8 @@ $callback = strtoupper($method) === 'POST'
 $status       = $callback->getStatus();
 $mobileNumber = $callback->getMobileNumber();
 ```
+
+Every id in the callback is a string. `getSmsServerRequestId()` is the UUID that `sendSms()` returned, and `getInternalSmsOutDeliveryId()` is the UUID of the message, the same as `Message::getId()` from `listMessages()`. Callbacks used to send these ids as JSON numbers; store them as strings.
 
 You can also verify a PSR-7 `ServerRequestInterface` directly:
 

@@ -75,6 +75,9 @@ The `composer:2` tag pins only the Composer version: the PHP inside it is whatev
 │   │   ├── CallbackPayload.php            # Delivery status webhook payload model
 │   │   ├── DeleteScheduleResponse.php     # DELETE /v1/sms_request_schedules/{id} response model
 │   │   ├── DeliveryStatus.php             # Delivery status constants & helpers
+│   │   ├── Message.php                    # GET /v1/messages message (item) model
+│   │   ├── MessagesQuery.php              # GET /v1/messages query parameters model
+│   │   ├── MessagesResponse.php           # GET /v1/messages page response model
 │   │   ├── SmsDeliveryStatusItem.php      # GET /v1/check_status item model
 │   │   ├── ScheduleStateChangeResponse.php # PUT /v1/sms_request_schedules/{id}/disable|enable response model
 │   │   ├── SmsCreditSale.php              # GET /v1/sms_credit_sales order (item) model
@@ -84,6 +87,7 @@ The `composer:2` tag pins only the Composer version: the PHP inside it is whatev
 │   │   ├── SmsSchedule.php                # One-off and recurring schedule value object
 │   │   └── SmsResponse.php                # POST /v1/send_sms response model
 │   ├── Support/
+│   │   ├── ListQuery.php                  # Internal list query parameter helpers
 │   │   └── Rfc3339.php                    # Internal RFC 3339 date-time helpers
 │   └── Webhooks/
 │       └── WebhookSignatureVerifier.php   # HMAC-SHA256 webhook signature verifier
