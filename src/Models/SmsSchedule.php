@@ -6,9 +6,9 @@ namespace Rayo\SmsSdk\Models;
 
 use DateTimeImmutable;
 use DateTimeInterface;
-use DateTimeZone;
 use JsonSerializable;
 use Rayo\SmsSdk\Exceptions\RayoException;
+use Rayo\SmsSdk\Support\Rfc3339;
 
 class SmsSchedule implements JsonSerializable
 {
@@ -194,16 +194,7 @@ class SmsSchedule implements JsonSerializable
     private static function normalizeDateTime($value, string $field): string
     {
         if ($value instanceof DateTimeInterface) {
-            $normalized = DateTimeImmutable::createFromInterface($value);
-            if ($normalized->getOffset() % 60 !== 0) {
-                $normalized = $normalized->setTimezone(new DateTimeZone('UTC'));
-            }
-
-            $format = $normalized->format('u') === '000000'
-                ? DateTimeInterface::ATOM
-                : 'Y-m-d\TH:i:s.uP';
-
-            return $normalized->format($format);
+            return Rfc3339::format($value);
         }
 
         if (!is_string($value)) {
@@ -214,28 +205,7 @@ class SmsSchedule implements JsonSerializable
         }
 
         $trimmed = trim($value);
-        $rfc3339Pattern = '/\A\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])'
-            . 'T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?'
-            . '(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)\z/';
-        if ($trimmed === '' || !preg_match($rfc3339Pattern, $trimmed)) {
-            throw new RayoException(sprintf(
-                "The schedule '%s' field must be a valid RFC 3339 date-time.",
-                $field
-            ));
-        }
-
-        try {
-            new DateTimeImmutable($trimmed);
-        } catch (\Exception $exception) {
-            throw new RayoException(
-                sprintf("The schedule '%s' field must be a valid RFC 3339 date-time.", $field),
-                0,
-                $exception
-            );
-        }
-
-        $errors = DateTimeImmutable::getLastErrors();
-        if ($errors !== false && ($errors['warning_count'] > 0 || $errors['error_count'] > 0)) {
+        if (!Rfc3339::isValid($trimmed)) {
             throw new RayoException(sprintf(
                 "The schedule '%s' field must be a valid RFC 3339 date-time.",
                 $field
