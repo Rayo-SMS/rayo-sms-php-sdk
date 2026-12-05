@@ -75,9 +75,14 @@ docker run --rm --network host -u "$(id -u):$(id -g)" -v "$(pwd):/app" -w /app c
 │   │   ├── DeliveryStatus.php             # Delivery status constants & helpers
 │   │   ├── SmsDeliveryStatusItem.php      # GET /v1/check_status item model
 │   │   ├── ScheduleStateChangeResponse.php # PUT /v1/sms_request_schedules/{id}/disable|enable response model
+│   │   ├── SmsCreditSale.php              # GET /v1/sms_credit_sales order (item) model
+│   │   ├── SmsCreditSalesQuery.php        # GET /v1/sms_credit_sales query parameters model
+│   │   ├── SmsCreditSalesResponse.php     # GET /v1/sms_credit_sales page response model
 │   │   ├── SmsRequest.php                 # POST /v1/send_sms request payload model
 │   │   ├── SmsSchedule.php                # One-off and recurring schedule value object
 │   │   └── SmsResponse.php                # POST /v1/send_sms response model
+│   ├── Support/
+│   │   └── Rfc3339.php                    # Internal RFC 3339 date-time helpers
 │   └── Webhooks/
 │       └── WebhookSignatureVerifier.php   # HMAC-SHA256 webhook signature verifier
 └── tests/

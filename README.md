@@ -1,6 +1,6 @@
 # Rayo SMS PHP SDK
 
-Official PHP SDK for the Rayo SMS Gateway API. Easily integrate Web-to-SMS functionality, schedule one-off or recurring SMS deliveries, disable, enable, or delete schedules, fetch account credit balances, track delivery statuses, and verify webhook callbacks in your PHP applications.
+Official PHP SDK for the Rayo SMS Gateway API. Easily integrate Web-to-SMS functionality, schedule one-off or recurring SMS deliveries, disable, enable, or delete schedules, fetch account credit balances, list credit orders, track delivery statuses, and verify webhook callbacks in your PHP applications.
 
 ## Requirements
 
@@ -219,7 +219,81 @@ echo 'Remaining Credits: ' . $balance->getCredits() . PHP_EOL;
 
 ---
 
-### 6. Checking SMS Delivery Status (`GET /v1/check_status`)
+### 6. Listing Credit Orders (`GET /v1/sms_credit_sales`)
+
+List the credit orders (SMS credit sales) of your account. Every parameter is optional:
+
+| Parameter | Description |
+| --- | --- |
+| `sort` | `asc` (the default) returns the oldest orders first, `desc` the newest first. Orders are sorted by the time they were created. |
+| `dateFrom` | Only orders sold at or after this moment. |
+| `dateTo` | Only orders sold before this moment: `dateTo` itself is excluded. Must be later than `dateFrom`. |
+| `cursor` | The next cursor of the previous page. Omit it for the first page. |
+
+`dateFrom` and `dateTo` take a `DateTimeInterface` or an RFC 3339 string with its offset (e.g. `2026-12-01T00:00:00+02:00` or `2026-11-30T22:00:00Z`). Dates without an offset, dates without a time, and dates that do not exist are rejected before any request is sent. The SDK URL-encodes the `+` of an offset for you. Because `dateTo` is excluded, set it to the start of the next period: the `dateTo` of one period can be the `dateFrom` of the next without missing an order or returning one twice.
+
+#### Iterating Over All Orders
+
+`iterateSmsCreditSales()` fetches the pages one at a time, as you consume them, and yields each order as a `SmsCreditSale`:
+
+```php
+use DateTimeImmutable;
+use DateTimeZone;
+use Rayo\SmsSdk\Models\SmsCreditSale;
+
+$athens = new DateTimeZone('Europe/Athens');
+
+$orders = $client->iterateSmsCreditSales([
+    'dateFrom' => new DateTimeImmutable('2026-12-01 00:00:00', $athens),
+    'dateTo'   => new DateTimeImmutable('2027-01-01 00:00:00', $athens),
+]);
+
+foreach ($orders as $order) {
+    echo sprintf(
+        "%s | %s | %d credits | %.2f %s (VAT %d%%: %.2f) | %s\n",
+        $order->getSoldAtInUserTimeZone(),
+        $order->getId(),
+        $order->getNumberOfCredits(),
+        $order->getAmountPaid(),
+        $order->getCurrency(),
+        $order->getVatPercentage(),
+        $order->getVatAmount(),
+        $order->getPaymentMethod() // SmsCreditSale::PAYMENT_METHOD_* constant
+    );
+}
+```
+
+#### Fetching One Page at a Time
+
+`listSmsCreditSales()` returns one page of at most 25 orders as a `SmsCreditSalesResponse`. To get the next page, send the same query again with the page's next cursor:
+
+```php
+use Rayo\SmsSdk\Models\SmsCreditSalesQuery;
+
+$query = new SmsCreditSalesQuery(SmsCreditSalesQuery::SORT_DESC, '2026-12-01T00:00:00+02:00');
+
+do {
+    $page = $client->listSmsCreditSales($query);
+
+    foreach ($page->getSmsCreditSales() as $order) {
+        // ...
+    }
+
+    if ($page->getNextCursor() !== null) {
+        $query = $query->withCursor($page->getNextCursor()); // keeps the same sort, dateFrom and dateTo
+    }
+} while ($page->getNextCursor() !== null);
+```
+
+Each page also exposes `getRequestId()`, `getTimeZone()` (the IANA time zone of your account, used for the `...InUserTimeZone` timestamps), `getLimit()`, `getSort()` and `hasMore()`. Treat the cursor as opaque.
+
+Each `SmsCreditSale` has `getId()`, `getAmount()` (excluding VAT), `getVatPercentage()`, `getVatAmount()`, `getAmountPaid()` (including VAT), `getCurrency()`, `getNumberOfCredits()`, `getPaymentMethod()`, `isAcknowledged()`, `getSoldAtUtc()`, `getSoldAtInUserTimeZone()`, `getCreatedAtUtc()`, `getCreatedAtInUserTimeZone()` and `getSourceSmsCreditSaleId()`. The last one is only for brand owners: for an order that records credits transferred from your balance to one of your users, it is the `id` of that user's order; it is `null` for your own orders and for other accounts.
+
+Invalid parameters that reach the server, such as a cursor issued for another `sort`, throw a `RayoException` with HTTP status `422`.
+
+---
+
+### 7. Checking SMS Delivery Status (`GET /v1/check_status`)
 
 Query the delivery status of all outgoing messages belonging to an SMS request by **either** `smsServerRequestId` **or** `clientRequestId` (not both):
 
@@ -262,7 +336,7 @@ foreach ($deliveries as $item) {
 
 ---
 
-### 7. Verifying Webhook Delivery Callbacks
+### 8. Verifying Webhook Delivery Callbacks
 
 When `callbackWhenProcessedFlag` is set to `true` and a Callback URL is configured under **Actions -> Settings -> Callbacks API**, the server sends signed `GET` or `POST` webhook requests to your endpoint.
 
