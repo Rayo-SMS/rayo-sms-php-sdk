@@ -587,6 +587,85 @@ class ClientTest extends TestCase
     }
 
     /**
+     * @return array<string, array{string, string}>
+     */
+    public static function scheduleOperationProvider(): array
+    {
+        return [
+            'delete'  => ['deleteSchedule', 'DELETE'],
+            'disable' => ['disableSchedule', 'PUT'],
+            'enable'  => ['enableSchedule', 'PUT'],
+        ];
+    }
+
+    #[DataProvider('scheduleOperationProvider')]
+    public function testScheduleOperationTemporaryFailureThrowsServerErrorWithoutRetrying(
+        string $method,
+        string $httpMethod
+    ): void {
+        $history = [];
+        $client = $this->createMockClient([
+            new Response(500, ['Content-Type' => 'application/json'], (string) json_encode([
+                'status' => 500,
+                'error'  => 'Internal Server Error',
+            ])),
+        ], $history);
+
+        try {
+            $client->{$method}('e0b107da-669a-40f5-b4d0-24fc70409307');
+            $this->fail('Expected RayoException to be thrown.');
+        } catch (RayoException $e) {
+            $this->assertSame(500, $e->getStatusCode());
+            $this->assertSame('Internal Server Error', $e->getErrorMessage());
+            $this->assertSame('API Request Failed: Internal Server Error', $e->getMessage());
+            $this->assertSame(['status' => 500, 'error' => 'Internal Server Error'], $e->getErrorPayload());
+        }
+
+        $this->assertCount(1, $history);
+        $this->assertSame($httpMethod, $history[0]['request']->getMethod());
+    }
+
+    #[DataProvider('scheduleOperationProvider')]
+    public function testScheduleOperationGatewayErrorWithoutJsonBodyKeepsStatus(
+        string $method,
+        string $httpMethod
+    ): void {
+        $history = [];
+        $client = $this->createMockClient([
+            new Response(503, ['Content-Type' => 'text/html'], '<html><body>Service Unavailable</body></html>'),
+        ], $history);
+
+        try {
+            $client->{$method}('e0b107da-669a-40f5-b4d0-24fc70409307');
+            $this->fail('Expected RayoException to be thrown.');
+        } catch (RayoException $e) {
+            $this->assertSame(503, $e->getStatusCode());
+            $this->assertNull($e->getErrorPayload());
+            $this->assertNull($e->getErrorMessage());
+        }
+
+        $this->assertCount(1, $history);
+        $this->assertSame($httpMethod, $history[0]['request']->getMethod());
+    }
+
+    public function testDeleteScheduleError422WithDeliveryHistory(): void
+    {
+        $message = 'Problem destroying SMS Request Schedule: error cannot delete a schedule with delivery history';
+        $client = $this->createMockClient([
+            new Response(422, ['Content-Type' => 'application/json'], (string) json_encode(['error' => $message])),
+        ]);
+
+        try {
+            $client->deleteSchedule('e0b107da-669a-40f5-b4d0-24fc70409307');
+            $this->fail('Expected RayoException to be thrown.');
+        } catch (RayoException $e) {
+            $this->assertSame(422, $e->getStatusCode());
+            $this->assertSame($message, $e->getErrorMessage());
+            $this->assertSame('API Request Failed: ' . $message, $e->getMessage());
+        }
+    }
+
+    /**
      * @param array<int, array<string, mixed>> $sales
      * @return array<string, mixed>
      */
