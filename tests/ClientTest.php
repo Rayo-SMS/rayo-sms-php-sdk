@@ -341,6 +341,61 @@ class ClientTest extends TestCase
         );
     }
 
+    public function testCheckStatusReturnsNullClientRequestIdForRequestSentWithoutOne(): void
+    {
+        $responsePayload = [
+            [
+                'smsServerRequestId'       => 'cc479845-0f15-4ae7-b645-6ef6489868c1',
+                'clientRequestId'          => null,
+                'internalSmsOutDeliveryId' => '019ae21c-46c0-7c3a-9b1e-5f0e8a3d2c71',
+                'mobileNumber'             => '306900000001',
+                'status'                   => DeliveryStatus::SENT,
+            ],
+        ];
+
+        $client = $this->createMockClient([
+            new Response(200, ['Content-Type' => 'application/json'], (string) json_encode($responsePayload)),
+        ]);
+
+        $statuses = $client->checkStatusByServerRequestId('cc479845-0f15-4ae7-b645-6ef6489868c1');
+
+        $this->assertCount(1, $statuses);
+        $this->assertNull($statuses[0]->getClientRequestId());
+        $this->assertSame('cc479845-0f15-4ae7-b645-6ef6489868c1', $statuses[0]->getSmsServerRequestId());
+    }
+
+    public function testCheckStatusByClientRequestIdReturnsMessagesOfEveryMatchingRequest(): void
+    {
+        $responsePayload = [
+            [
+                'smsServerRequestId'       => 'cc479845-0f15-4ae7-b645-6ef6489868c1',
+                'clientRequestId'          => 'client-123',
+                'internalSmsOutDeliveryId' => '019ae21c-46c0-7c3a-9b1e-5f0e8a3d2c71',
+                'mobileNumber'             => '306900000001',
+                'status'                   => DeliveryStatus::DELIVERED,
+            ],
+            [
+                'smsServerRequestId'       => 'b2f1c3d4-5e6f-4a7b-8c9d-0e1f2a3b4c5d',
+                'clientRequestId'          => 'client-123',
+                'internalSmsOutDeliveryId' => '019ae21c-46c0-7c3a-9b1e-5f0e8a3d2c72',
+                'mobileNumber'             => '306900000001',
+                'status'                   => DeliveryStatus::SENT,
+            ],
+        ];
+
+        $client = $this->createMockClient([
+            new Response(200, ['Content-Type' => 'application/json'], (string) json_encode($responsePayload)),
+        ]);
+
+        $statuses = $client->checkStatusByClientRequestId('client-123');
+
+        $this->assertCount(2, $statuses);
+        $this->assertSame('cc479845-0f15-4ae7-b645-6ef6489868c1', $statuses[0]->getSmsServerRequestId());
+        $this->assertSame('b2f1c3d4-5e6f-4a7b-8c9d-0e1f2a3b4c5d', $statuses[1]->getSmsServerRequestId());
+        $this->assertSame('client-123', $statuses[0]->getClientRequestId());
+        $this->assertSame('client-123', $statuses[1]->getClientRequestId());
+    }
+
     public function testCheckStatusThrowsWhenNeitherIdentifierProvided(): void
     {
         $client = $this->createMockClient([]);

@@ -245,6 +245,33 @@ class ModelsTest extends TestCase
         $this->assertFalse($fromQuery->isDelivered());
     }
 
+    public function testCallbackPayloadWithoutClientRequestIdAndErrorDescription(): void
+    {
+        // The callback leaves both out when they are blank; it never sends them as null or empty.
+        $fromJson = CallbackPayload::fromJson((string) json_encode([
+            'smsServerRequestId'       => 'cc479845-0f15-4ae7-b645-6ef6489868c1',
+            'internalSmsOutDeliveryId' => '019ae21c-46c0-7c3a-9b1e-5f0e8a3d2c71',
+            'senderId'                 => 'SENDERID',
+            'mobileNumber'             => '306900000001',
+            'status'                   => 'sent',
+        ]));
+
+        $this->assertNull($fromJson->getClientRequestId());
+        $this->assertNull($fromJson->getErrorDescription());
+        $this->assertSame('cc479845-0f15-4ae7-b645-6ef6489868c1', $fromJson->getSmsServerRequestId());
+        $this->assertSame('sent', $fromJson->getStatus());
+
+        $fromQuery = CallbackPayload::fromQueryString(
+            'internalSmsOutDeliveryId=019ae21c-46c0-7c3a-9b1e-5f0e8a3d2c71&mobileNumber=306900000001'
+            . '&senderId=SENDERID&smsServerRequestId=cc479845-0f15-4ae7-b645-6ef6489868c1&status=sent'
+        );
+
+        $this->assertNull($fromQuery->getClientRequestId());
+        $this->assertNull($fromQuery->getErrorDescription());
+        $this->assertSame('cc479845-0f15-4ae7-b645-6ef6489868c1', $fromQuery->getSmsServerRequestId());
+        $this->assertSame('sent', $fromQuery->getStatus());
+    }
+
     public function testCallbackPayloadReturnsLegacyNumericIdsAsStrings(): void
     {
         // Callbacks sent before the ids became UUIDs carried them as JSON numbers.
