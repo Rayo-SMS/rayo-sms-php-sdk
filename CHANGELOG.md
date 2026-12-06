@@ -34,6 +34,13 @@ reads; `composer.json` carries no `version` field.
   POST callback used to send them as JSON numbers. `CallbackPayload` returns both as strings, as before, so store
   them as strings. `internalSmsOutDeliveryId` is the `id` of the message that `listMessages()` returns.
 - `SmsRequest` no longer accepts `scheduledAt`: pass a `schedule` instead.
+- Documented how `checkStatus()` behaves: `SmsDeliveryStatusItem::getClientRequestId()` returns `null` for a
+  request sent without a `clientRequestId`. A lookup by `clientRequestId` returns the messages of every request sent
+  with it, each with its own `smsServerRequestId`. A `404` also comes back while a request is still being processed
+  or is scheduled for later, and for good when it produced no messages. The SDK still rejects passing both ids; the
+  API accepts both and uses `clientRequestId`.
+- Documented that delivery status callbacks leave out `clientRequestId` and `errorDescription` when they are blank;
+  `CallbackPayload` then returns `null` for them.
 - Supported PHP versions are the patched releases `~8.2.35 || ~8.3.36 || ~8.4.27 || ~8.5.12`.
 
 [Unreleased]: https://github.com/Rayo-SMS/rayo-sms-php-sdk/commits/main
