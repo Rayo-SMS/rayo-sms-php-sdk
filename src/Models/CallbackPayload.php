@@ -88,6 +88,10 @@ class CallbackPayload implements ArrayAccess, JsonSerializable
         return $this->smsServerRequestId;
     }
 
+    /**
+     * The `clientRequestId` given when the SMS was sent, or `null` if it was sent without one (the callback
+     * leaves it out).
+     */
     public function getClientRequestId(): ?string
     {
         return $this->clientRequestId;
@@ -116,6 +120,9 @@ class CallbackPayload implements ArrayAccess, JsonSerializable
         return $this->status;
     }
 
+    /**
+     * The error description of the SMS, or `null` when none has been recorded (the callback leaves it out).
+     */
     public function getErrorDescription(): ?string
     {
         return $this->errorDescription;

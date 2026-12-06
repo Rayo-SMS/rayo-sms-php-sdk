@@ -44,6 +44,9 @@ class SmsDeliveryStatusItem implements ArrayAccess, JsonSerializable
         return $this->smsServerRequestId;
     }
 
+    /**
+     * The `clientRequestId` given when the SMS was sent, or `null` if it was sent without one.
+     */
     public function getClientRequestId(): ?string
     {
         return $this->clientRequestId;

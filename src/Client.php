@@ -301,7 +301,17 @@ class Client
     /**
      * Check the delivery status of an SMS request (`GET /v1/check_status`).
      *
-     * Supply either `$smsServerRequestId` or `$clientRequestId`, but not both.
+     * Supply either `$smsServerRequestId` or `$clientRequestId`, but not both. The API itself accepts both and
+     * then ignores `smsServerRequestId`; the SDK rejects the call instead, so it is clear which id is used.
+     *
+     * A `clientRequestId` doesn't have to be unique: if more than one SMS request was sent with it (e.g. a resend,
+     * or each run of a recurring schedule), the result holds the messages of all of them, each with its own
+     * `smsServerRequestId`.
+     *
+     * A 404 (`RayoException::getStatusCode()`) doesn't always mean the id is wrong. It also comes back while the
+     * request is still being processed or is scheduled for later, which pass, and for good when the request
+     * produced no messages (e.g. a duplicate of a message sent recently, an invalid number, or a group with no
+     * valid contacts).
      *
      * @param string|null $smsServerRequestId Server-generated request UUID returned when sending an SMS.
      * @param string|null $clientRequestId    Client-assigned request ID provided when sending an SMS.
@@ -352,6 +362,9 @@ class Client
 
     /**
      * Check delivery status by client-provided request ID (`GET /v1/check_status?clientRequestId=...`).
+     *
+     * Returns the messages of every SMS request sent with this `clientRequestId`, each with its own
+     * `smsServerRequestId`.
      *
      * @return SmsDeliveryStatusItem[]
      * @throws RayoException

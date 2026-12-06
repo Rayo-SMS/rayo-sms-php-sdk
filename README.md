@@ -390,7 +390,7 @@ Invalid parameters that reach the server, such as a `smsServerRequestId` that is
 
 ### 8. Checking SMS Delivery Status (`GET /v1/check_status`)
 
-Query the delivery status of all outgoing messages belonging to an SMS request by **either** `smsServerRequestId` **or** `clientRequestId` (not both):
+Query the delivery status of all outgoing messages belonging to an SMS request by **either** `smsServerRequestId` **or** `clientRequestId`. The SDK rejects a call that passes both, though the API accepts it and then ignores `smsServerRequestId`.
 
 ```php
 use Rayo\SmsSdk\Models\DeliveryStatus;
@@ -414,6 +414,10 @@ foreach ($deliveries as $item) {
     }
 }
 ```
+
+- A `clientRequestId` doesn't have to be unique. If you sent more than one SMS request with it (e.g. a resend, or each run of a recurring schedule), you get back the messages of all of them; tell them apart by `getSmsServerRequestId()`.
+- `getClientRequestId()` returns `null` for a request sent without a `clientRequestId`.
+- A `RayoException` with status `404` doesn't always mean the id is wrong. It also comes back while the request is still being processed or while it is scheduled for later; try again later. It stays `404` for good when the request produced no messages, e.g. a duplicate of a message you sent recently, an invalid number, or a group with no valid contacts.
 
 #### Possible Delivery Status Values (`Rayo\SmsSdk\Models\DeliveryStatus`)
 
@@ -472,6 +476,8 @@ $callback = strtoupper($method) === 'POST'
 $status       = $callback->getStatus();
 $mobileNumber = $callback->getMobileNumber();
 ```
+
+The callback leaves out `clientRequestId` when the SMS was sent without one, and `errorDescription` when no error description has been recorded; `getClientRequestId()` and `getErrorDescription()` then return `null`.
 
 Every id in the callback is a string. `getSmsServerRequestId()` is the UUID that `sendSms()` returned, and `getInternalSmsOutDeliveryId()` is the UUID of the message, the same as `Message::getId()` from `listMessages()`. Callbacks used to send these ids as JSON numbers; store them as strings.
 
