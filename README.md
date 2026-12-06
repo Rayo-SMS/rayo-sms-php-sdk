@@ -184,6 +184,8 @@ if ($deleteResponse->isSuccess()) {
 }
 ```
 
+A schedule that cannot be deleted, for example because it already has delivery history, throws a `RayoException` with HTTP status `422`: the schedule is kept, and sending the request again will not change that; disable it instead. A temporary failure, for example while the underlying scheduled invocations are removed, throws a `RayoException` with a `5XX` status: the schedule is kept, and you can send the request again (see [Error Handling](#error-handling)).
+
 ---
 
 ### 4. Disabling and Enabling a Scheduled SMS (`PUT /v1/sms_request_schedules/{id}/disable|enable`)
@@ -202,7 +204,7 @@ if ($enabled->isExpired()) {
 }
 ```
 
-Both methods return a `ScheduleStateChangeResponse` with `getSmsRequestScheduleState()` set to `ScheduleStateChangeResponse::STATE_ACTIVE`, `STATE_DISABLED`, or `STATE_EXPIRED`. A one-off schedule cannot be enabled after its start time has passed, and if your account has to submit company details, they must be confirmed before you can enable a schedule. Refused state changes throw a `RayoException` with HTTP status `422`.
+Both methods return a `ScheduleStateChangeResponse` with `getSmsRequestScheduleState()` set to `ScheduleStateChangeResponse::STATE_ACTIVE`, `STATE_DISABLED`, or `STATE_EXPIRED`. A one-off schedule cannot be enabled after its start time has passed, and if your account has to submit company details, they must be confirmed before you can enable a schedule. Refused state changes throw a `RayoException` with HTTP status `422`, and sending the request again will not change that. A temporary failure, for example while the underlying scheduled invocations are updated, throws a `RayoException` with a `5XX` status: you can send the request again.
 
 ---
 
@@ -514,6 +516,11 @@ try {
     $errorPayload      = $e->getErrorPayload();      // Full decoded JSON array (if any)
 }
 ```
+
+Decide what to do from the HTTP status, not from the message:
+
+- `4XX` (e.g. `401`, `404`, `422`): the API refused the request. Sending it again unchanged will not help, except for the `404` of `checkStatus()` described above.
+- `5XX`: a temporary failure on the server side. The SDK does not retry on its own; you can send the request again, waiting longer between attempts and giving up after a few. A `5XX` from the API has the body `{"status": 500, "error": "Internal Server Error"}`, so `getErrorMessage()` returns the reason phrase; a `502`, `503` or `504` can also come from the infrastructure in front of the API with a body that is not JSON, in which case `getErrorPayload()` returns `null`. `deleteSchedule()`, `disableSchedule()` and `enableSchedule()` answer every failure that sending the request again can fix with a `5XX`, and only the final ones with a `422`.
 
 ## Changelog
 
