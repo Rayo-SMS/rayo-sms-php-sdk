@@ -41,6 +41,11 @@ reads; `composer.json` carries no `version` field.
   API accepts both and uses `clientRequestId`.
 - Documented that delivery status callbacks leave out `clientRequestId` and `errorDescription` when they are blank;
   `CallbackPayload` then returns `null` for them.
+- Documented the errors of `deleteSchedule()`, `disableSchedule()` and `enableSchedule()`: a `RayoException` with
+  status `422` is final (the schedule's state does not allow the change, and a schedule that cannot be deleted is
+  kept), while a temporary failure, such as the API's scheduler being unavailable, now comes back as a `5XX` that you
+  can send again; a failed delete keeps the schedule. These failures used to come back as a `422`. The README's Error
+  Handling section says how to tell a final `4XX` from a temporary `5XX`.
 - Supported PHP versions are the patched releases `~8.2.35 || ~8.3.36 || ~8.4.27 || ~8.5.12`.
 
 [Unreleased]: https://github.com/Rayo-SMS/rayo-sms-php-sdk/commits/main

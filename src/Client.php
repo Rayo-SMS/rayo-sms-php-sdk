@@ -378,6 +378,10 @@ class Client
      * Delete a scheduled SMS request that has no delivery history
      * (`DELETE /v1/sms_request_schedules/{id}`).
      *
+     * A RayoException with status `422` is final: the schedule is kept, for example because it has
+     * delivery history, and sending the request again will not change that; disable it instead. One with a
+     * `5XX` status is a temporary failure: the schedule is kept, and you can send the request again.
+     *
      * @param string $scheduleId Identifier returned as `smsRequestScheduleId` when the SMS was scheduled.
      * @return DeleteScheduleResponse
      * @throws RayoException
@@ -402,6 +406,10 @@ class Client
     /**
      * Disable an active schedule so that no SMS is sent on its behalf until it is enabled again
      * (`PUT /v1/sms_request_schedules/{id}/disable`).
+     *
+     * A RayoException with status `422` is final, for example because the schedule is not `active`:
+     * sending the request again will not change that. One with a `5XX` status is a temporary failure:
+     * you can send the request again.
      *
      * @param string $scheduleId Identifier returned as `smsRequestScheduleId` when the SMS was scheduled.
      * @return ScheduleStateChangeResponse
@@ -430,6 +438,10 @@ class Client
      *
      * A recurring schedule whose `endsAt` passed while it was disabled moves to state `expired`
      * instead of `active`; check ScheduleStateChangeResponse::getSmsRequestScheduleState().
+     *
+     * A RayoException with status `422` is final, for example because the schedule is not `disabled`:
+     * sending the request again will not change that. One with a `5XX` status is a temporary failure:
+     * you can send the request again.
      *
      * @param string $scheduleId Identifier returned as `smsRequestScheduleId` when the SMS was scheduled.
      * @return ScheduleStateChangeResponse
@@ -535,7 +547,7 @@ class Client
                 );
             }
 
-            // SmsRequestSchedulesController#destroy_error renders HTTP 200 with {"error": "..."}
+            // Defensive: treat a 2XX body that carries only {"error": "..."} as a failure
             if (isset($decoded['error']) && is_string($decoded['error']) && $decoded['error'] !== '' && !isset($decoded['result'])) {
                 throw new RayoException(
                     'API Request Failed: ' . $decoded['error'],
