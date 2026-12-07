@@ -1,0 +1,11 @@
+# Files and folders left out of the archive that Composer downloads for a release
+# (`composer require` installs from GitHub's zip of the tag). Only the code, the
+# README, the CHANGELOG and the LICENSE reach the projects that use the SDK.
+/.github            export-ignore
+/tests              export-ignore
+/.gitattributes     export-ignore
+/.gitignore         export-ignore
+/.tool-versions     export-ignore
+/phpunit.xml.dist   export-ignore
+/CONTRIBUTING.md    export-ignore
+/RELEASING.md       export-ignore

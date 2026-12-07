@@ -142,6 +142,8 @@ composer test
 5. Push your branch to your fork and open a Pull Request against `Rayo-SMS/rayo-sms-php-sdk`.
 6. Fill out the Pull Request template clearly describing **what** changed and **why**.
 
+Maintainers release new versions to Packagist as described in [RELEASING.md](./RELEASING.md).
+
 ---
 
 ## Reporting Bugs or Security Issues
