@@ -57,14 +57,35 @@ If you would rather not give Packagist access to the organization, add the hook 
    ```
 
    The workflow:
-   - refuses a version that is not `X.Y.Z` (or a pre-release of one), that is already tagged, or that is not newer
-     than the latest tag;
+   - refuses a version that is not `X.Y.Z` (or a pre-release of one), or that is already tagged;
+   - refuses a version that is not newer than the latest tag of its major version. A new major version must be newer
+     than every tag;
    - refuses a version that has no `## [X.Y.Z] - YYYY-MM-DD` section in `CHANGELOG.md`;
    - runs `composer validate --strict` and the test suite on every supported PHP version;
-   - only then tags the commit `vX.Y.Z` and creates the GitHub Release, with the CHANGELOG section as its notes.
+   - only then tags the commit `vX.Y.Z` and creates the GitHub Release, with the CHANGELOG section as its notes. It
+     stops if the tag appeared while the checks ran, for example pushed by hand.
+
+   The version rules are in [`.github/scripts/release-version.php`](.github/scripts/release-version.php).
 5. Check that the version is listed on the [Packagist page](https://packagist.org/packages/rayo-sms/rayo-sms-php-sdk).
    If it is not after a few minutes, the hook is not working: press **Update** on the package page and go through
    step 4 of the one-time setup again.
+
+## Fixing an older major version
+
+After `2.0.0` is out, users on `^1.0` can still get a fix such as `1.4.1`:
+
+1. Create a `release/1.x` branch from the latest `v1` tag, if there isn't one yet, and merge the fix into it with a
+   pull request.
+2. In the same pull request, add the `## [1.4.1] - YYYY-MM-DD` section to its `CHANGELOG.md`. Add the same section to
+   `main`'s CHANGELOG as well, so the history there stays complete.
+3. Run the Release workflow on that branch:
+
+   ```bash
+   gh workflow run release.yml --ref release/1.x -f version=1.4.1
+   ```
+
+The workflow runs only on `main` and on `release/*` branches. It makes the same checks, compares `1.4.1` only with the
+other `1.x` tags, and doesn't mark its GitHub Release as the latest.
 
 ## When a release goes wrong
 
