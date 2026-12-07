@@ -8,6 +8,8 @@ reads; `composer.json` carries no `version` field.
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-07
+
 ### Added
 
 - List the messages your account has sent, with their delivery status (`GET /v1/messages`):
@@ -48,4 +50,5 @@ reads; `composer.json` carries no `version` field.
   Handling section says how to tell a final `4XX` from a temporary `5XX`.
 - Supported PHP versions are the patched releases `~8.2.35 || ~8.3.36 || ~8.4.27 || ~8.5.12`.
 
-[Unreleased]: https://github.com/Rayo-SMS/rayo-sms-php-sdk/commits/main
+[Unreleased]: https://github.com/Rayo-SMS/rayo-sms-php-sdk/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/Rayo-SMS/rayo-sms-php-sdk/releases/tag/v1.0.0
