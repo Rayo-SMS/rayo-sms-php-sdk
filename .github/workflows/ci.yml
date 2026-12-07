@@ -7,6 +7,11 @@ on:
       - master
       - pollish
   pull_request:
+  # The Release workflow runs the same checks on the commit it is about to tag.
+  workflow_call:
+
+permissions:
+  contents: read
 
 jobs:
   tests:

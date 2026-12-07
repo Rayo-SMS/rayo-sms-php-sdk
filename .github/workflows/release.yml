@@ -1,0 +1,143 @@
+name: Release
+
+# Run by hand from the Actions tab, on the default branch, after the CHANGELOG has a section for the version.
+# It checks the version, runs the CI checks on the commit, then tags it `v<version>` and opens a GitHub Release
+# with that CHANGELOG section as notes. Packagist picks the new tag up through its GitHub hook (see RELEASING.md),
+# so a version reaches Composer only once every check has passed.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to release, without the leading "v" (e.g. 1.0.0 or 1.1.0-RC1)'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    name: Check the version and CHANGELOG
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
+      notes: ${{ steps.notes.outputs.notes }}
+    steps:
+      - name: Require the default branch
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/$DEFAULT_BRANCH" ]; then
+            echo "::error::Run this workflow on $DEFAULT_BRANCH, not on $GITHUB_REF."
+            exit 1
+          fi
+
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          coverage: none
+
+      - name: Check the version
+        id: version
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          # Versions Composer reads as stable or as an alpha, beta or release candidate.
+          if ! printf '%s' "$VERSION" | grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-(alpha|beta|RC)[0-9]+)?$'; then
+            echo "::error::\"$VERSION\" is not a version such as 1.0.0, 1.1.0-beta1 or 1.1.0-RC2 (no leading v)."
+            exit 1
+          fi
+          tag="v$VERSION"
+          if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
+            echo "::error::Tag $tag already exists."
+            exit 1
+          fi
+          latest="$(git tag --list 'v*' | php -r '
+            $tags = array_filter(array_map("trim", file("php://stdin")));
+            usort($tags, "version_compare");
+            echo end($tags) ?: "";
+          ')"
+          if [ -n "$latest" ] && ! php -r 'exit(version_compare($argv[1], $argv[2], ">") ? 0 : 1);' "$tag" "$latest"; then
+            echo "::error::$tag is not newer than the latest tag, $latest."
+            exit 1
+          fi
+          case "$VERSION" in *-*) prerelease=true ;; *) prerelease=false ;; esac
+          {
+            echo "tag=$tag"
+            echo "prerelease=$prerelease"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Read the release notes from the CHANGELOG
+        id: notes
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          # The section starts at "## [<version>] - YYYY-MM-DD" and ends before the next "## [" heading or the link
+          # references at the bottom of the file. Leading blank lines are skipped; $(...) drops the trailing ones.
+          if ! grep -Eq "^## \[$(printf '%s' "$VERSION" | sed 's/\./\\./g')\] - [0-9]{4}-[0-9]{2}-[0-9]{2}$" CHANGELOG.md; then
+            echo "::error::CHANGELOG.md has no \"## [$VERSION] - YYYY-MM-DD\" section. Move the Unreleased entries into one first."
+            exit 1
+          fi
+          notes="$(awk -v heading="## [$VERSION] - " '
+            index($0, heading) == 1 { found = 1; next }
+            found && (/^## \[/ || /^\[[^]]+\]: /) { exit }
+            found && !started && /^[[:space:]]*$/ { next }
+            found { started = 1; print }
+          ' CHANGELOG.md)"
+          if [ -z "$notes" ]; then
+            echo "::error::The CHANGELOG section for $VERSION is empty."
+            exit 1
+          fi
+          delimiter="notes_$(openssl rand -hex 16)"
+          {
+            echo "notes<<$delimiter"
+            printf '%s\n' "$notes"
+            echo "$delimiter"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Validate composer.json
+        run: composer validate --strict
+
+  tests:
+    name: Tests
+    needs: prepare
+    uses: ./.github/workflows/ci.yml
+
+  release:
+    name: Tag and publish the release
+    needs: [prepare, tests]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Create the tag and the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
+          NOTES: ${{ needs.prepare.outputs.notes }}
+        run: |
+          printf '%s\n' "$NOTES" > "$RUNNER_TEMP/notes.md"
+          if [ "$PRERELEASE" = true ]; then
+            set -- --prerelease
+          else
+            set -- --latest
+          fi
+          gh release create "$TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "$TAG" \
+            --notes-file "$RUNNER_TEMP/notes.md" \
+            "$@"
+          echo "Released $TAG from $GITHUB_SHA: https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG" >> "$GITHUB_STEP_SUMMARY"
