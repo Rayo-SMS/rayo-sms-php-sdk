@@ -12,6 +12,17 @@
   ],
   "homepage": "https://github.com/Rayo-SMS/rayo-sms-php-sdk",
   "license": "MIT",
+  "authors": [
+    {
+      "name": "Rayo SMS",
+      "homepage": "https://github.com/Rayo-SMS"
+    }
+  ],
+  "support": {
+    "issues": "https://github.com/Rayo-SMS/rayo-sms-php-sdk/issues",
+    "source": "https://github.com/Rayo-SMS/rayo-sms-php-sdk",
+    "docs": "https://github.com/Rayo-SMS/rayo-sms-php-sdk#readme"
+  },
   "autoload": {
     "psr-4": {
       "Rayo\\SmsSdk\\": "src/"
