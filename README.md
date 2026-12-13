@@ -62,7 +62,9 @@ try {
 
 ### 1. Sending an SMS (`POST /v1/send_sms`)
 
-You can send an SMS to one or more mobile numbers (separated by `;` or `,` or passed as an array) or to one or more contact groups registered in your account.
+You can send an SMS to one or more mobile numbers or to one or more contact groups registered in your account.
+
+Pass several mobile numbers as an array, or as a string separated with `;` or `,` (recommended), new lines or spaces. Use spaces as a separator only when the numbers themselves have no spaces in them.
 
 #### Using an Associative Array
 
