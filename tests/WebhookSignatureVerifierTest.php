@@ -148,4 +148,41 @@ class WebhookSignatureVerifierTest extends TestCase
             self::TEST_SIGNATURE_HEADER
         ));
     }
+
+    public function testCallbackUrlWithoutPathIsSignedWithSlash(): void
+    {
+        $body = '{"status":"delivered"}';
+        $date = 'Wed, 21 Oct 2026 07:55:00 GMT';
+        $signature = hash_hmac('sha256', 'post,application/json,/,' . $body . ',' . $date, self::TEST_SECRET);
+
+        foreach (['', '/'] as $requestPath) {
+            $this->assertTrue(WebhookSignatureVerifier::verify(
+                $signature,
+                self::TEST_SECRET,
+                'POST',
+                $requestPath,
+                $body,
+                $date,
+                'application/json'
+            ));
+        }
+
+        $request = new ServerRequest(
+            'POST',
+            'https://client.example.invalid',
+            [
+                'Content-Type'              => 'application/json',
+                'Date'                      => $date,
+                self::TEST_SIGNATURE_HEADER => $signature,
+            ],
+            $body
+        );
+
+        $this->assertSame('', $request->getUri()->getPath());
+        $this->assertTrue(WebhookSignatureVerifier::verifyPsr7Request(
+            $request,
+            self::TEST_SECRET,
+            self::TEST_SIGNATURE_HEADER
+        ));
+    }
 }

@@ -17,7 +17,7 @@ class WebhookSignatureVerifier
      * According to the API specification:
      * 1. Take the request method lower-cased ('get' or 'post').
      * 2. If POST, take the Content-Type header value; otherwise use ''.
-     * 3. Take the request path (e.g. '/webhooks/sms').
+     * 3. Take the request path (e.g. '/webhooks/sms'), which is '/' for a Callback URL without a path.
      * 4. Take the payload (raw request body for POST, query string for GET).
      * 5. Take the value of the 'Date' header.
      * 6. Join these 5 parts with ',' and compute HMAC-SHA256 hex digest with signing secret.
@@ -39,11 +39,13 @@ class WebhookSignatureVerifier
         $normalizedMethod = strtolower(trim($method));
         $effectiveContentType = $normalizedMethod === 'post' ? $contentType : '';
         $effectivePayload = $normalizedMethod === 'get' ? ltrim($payload, '?') : $payload;
+        // A PSR-7 URI returns an empty path for a URL without one, but the server signs the '/' that is requested.
+        $effectiveRequestPath = $requestPath === '' ? '/' : $requestPath;
 
         $stringToSign = implode(self::MESSAGE_PARTS_JOIN_CHAR, [
             $normalizedMethod,
             $effectiveContentType,
-            $requestPath,
+            $effectiveRequestPath,
             $effectivePayload,
             $dateHeader,
         ]);

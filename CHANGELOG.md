@@ -8,6 +8,12 @@ reads; `composer.json` carries no `version` field.
 
 ## [Unreleased]
 
+### Fixed
+
+- `WebhookSignatureVerifier` accepts the callbacks of a Callback URL without a path, such as
+  `https://<your-domain>`. The server signs them with the path `/`, but a PSR-7 request may report an empty path, and
+  the signature then never matched.
+
 ## [1.0.0] - 2026-12-07
 
 The first release of the SDK, installed with `composer require rayo-sms/rayo-sms-php-sdk`. It supports the patched
