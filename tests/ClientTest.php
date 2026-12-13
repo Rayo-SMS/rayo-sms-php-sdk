@@ -182,6 +182,76 @@ class ClientTest extends TestCase
         ], $sentBody);
     }
 
+    public function testSendSmsWithCallbackIdAndSchedule(): void
+    {
+        $history = [];
+        $client = $this->createMockClient([
+            new Response(200, ['Content-Type' => 'application/json'], (string) json_encode([
+                'result' => [
+                    'username'             => 'demo_user',
+                    'resultCode'           => '1',
+                    'resultDescription'    => 'SUCCESS',
+                    'clientRequestId'      => null,
+                    'smsServerRequestId'   => null,
+                    'smsRequestScheduleId' => 'e0b107da-669a-40f5-b4d0-24fc70409307',
+                ],
+                'error' => null,
+            ])),
+        ], $history);
+
+        $response = $client->sendSms([
+            'fromLabel'                 => 'SENDERID',
+            'toMobileNumber'            => '306900000001',
+            'smsBody'                   => 'Hello from PHP SDK!',
+            'callbackWhenProcessedFlag' => true,
+            'callbackId'                => '019b17c4-7c52-7d3a-9f5e-2b6a1c8d4e70',
+            'schedule'                  => ['type' => 'one_off', 'startsAt' => '2026-12-13T11:34:29+02:00'],
+        ]);
+
+        $this->assertTrue($response->isScheduled());
+        $this->assertSame([
+            'fromLabel'                 => 'SENDERID',
+            'smsBody'                   => 'Hello from PHP SDK!',
+            'toMobileNumber'            => '306900000001',
+            'callbackWhenProcessedFlag' => true,
+            'callbackId'                => '019b17c4-7c52-7d3a-9f5e-2b6a1c8d4e70',
+            'schedule'                  => ['type' => 'one_off', 'startsAt' => '2026-12-13T11:34:29+02:00'],
+        ], json_decode((string) $history[0]['request']->getBody(), true));
+    }
+
+    public function testSendSmsError422WithUnknownCallbackId(): void
+    {
+        $client = $this->createMockClient([
+            new Response(422, ['Content-Type' => 'application/json'], (string) json_encode([
+                'result' => [
+                    'username'             => 'demo_user',
+                    'resultCode'           => '0',
+                    'resultDescription'    => 'ERROR: callbackId is not the id of one of your callbacks',
+                    'clientRequestId'      => null,
+                    'smsServerRequestId'   => null,
+                    'smsRequestScheduleId' => null,
+                ],
+                'error' => 'Callback is not found',
+            ])),
+        ]);
+
+        try {
+            $client->sendSms([
+                'fromLabel'                 => 'SENDERID',
+                'toMobileNumber'            => '306900000001',
+                'smsBody'                   => 'Test',
+                'callbackWhenProcessedFlag' => true,
+                'callbackId'                => '00000000-0000-0000-0000-000000000000',
+            ]);
+            $this->fail('Expected RayoException to be thrown.');
+        } catch (RayoException $e) {
+            $this->assertSame(422, $e->getStatusCode());
+            $this->assertSame('Callback is not found', $e->getErrorMessage());
+            $this->assertSame('0', $e->getResultCode());
+            $this->assertSame('ERROR: callbackId is not the id of one of your callbacks', $e->getResultDescription());
+        }
+    }
+
     public function testSendSmsWithModelAndRecurringSchedule(): void
     {
         $history = [];

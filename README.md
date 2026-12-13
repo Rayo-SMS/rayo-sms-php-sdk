@@ -104,6 +104,28 @@ $request = new SmsRequest(
 $response = $client->sendSms($request);
 ```
 
+#### Choosing the Callback That Receives the Delivery Statuses
+
+Your account can have several callbacks, for example one for each of your systems (see [Verifying Webhook Delivery Callbacks](#9-verifying-webhook-delivery-callbacks)). Set `callbackId` to the id of the callback that receives the delivery statuses of this SMS. You find the ids under **Actions -> Settings -> Callbacks**:
+
+```php
+$response = $client->sendSms([
+    'fromLabel'                 => 'MYBRAND',
+    'toMobileNumber'            => '306912345678',
+    'smsBody'                   => 'Hello! Your order has been dispatched.',
+    'callbackWhenProcessedFlag' => true,
+    'callbackId'                => '019b17c4-7c52-7d3a-9f5e-2b6a1c8d4e70',
+]);
+```
+
+`SmsRequest` takes it as its last argument, which you can also pass by name: `callbackId: '019b17c4-7c52-7d3a-9f5e-2b6a1c8d4e70'`.
+
+- Without a `callbackId`, the default callback of your account is used.
+- It has an effect only when `callbackWhenProcessedFlag` is `true`.
+- With a `schedule`, it applies to every SMS that the schedule sends.
+- An id that is not one of your callbacks throws a `RayoException` with HTTP status `422`, and no SMS is sent.
+- If the callback is disabled, the SMS is sent, but its delivery statuses are not. They don't go to the default callback instead.
+
 ---
 
 ### 2. Scheduling One-Off or Recurring SMS Delivery (`POST /v1/send_sms`)
@@ -439,9 +461,13 @@ foreach ($deliveries as $item) {
 
 ### 9. Verifying Webhook Delivery Callbacks
 
-When `callbackWhenProcessedFlag` is set to `true` and a Callback URL is configured under **Actions -> Settings -> Callbacks API**, the server sends every delivery status update to your endpoint as a signed `POST` request with a JSON body.
+Add a callback with the URL of your endpoint under **Actions -> Settings -> Callbacks**. When an SMS is sent with `callbackWhenProcessedFlag` set to `true`, the server sends every delivery status update to it as a signed `POST` request with a JSON body.
 
-The Callback URL must start with `http://` or `https://` and be reachable from the internet: the server doesn't send callbacks to private or internal addresses such as `localhost`. It doesn't follow redirects either, so give the final address of your endpoint.
+You can add more than one callback. Each has its own id and its own signing secret, and one of them is the default: it receives the delivery statuses of every SMS that doesn't choose another one with [`callbackId`](#choosing-the-callback-that-receives-the-delivery-statuses). In each endpoint, verify the signature with the signing secret of its own callback.
+
+The server reads the URL, the signing secret and whether the callback is enabled when it sends each status update. An SMS that chose a callback which is now disabled or deleted gets no status updates, and they don't go to the default callback instead.
+
+The URL of a callback must start with `http://` or `https://` and be reachable from the internet: the server doesn't send callbacks to private or internal addresses such as `localhost`. It doesn't follow redirects either, so give the final address of your endpoint.
 
 Use `WebhookSignatureVerifier` to verify the HMAC-SHA256 signature header in constant time, and `CallbackPayload` to inspect the delivery report:
 

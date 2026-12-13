@@ -8,6 +8,13 @@ reads; `composer.json` carries no `version` field.
 
 ## [Unreleased]
 
+### Added
+
+- Choose which of your account's callbacks receives the delivery statuses of an SMS, with the `callbackId` of
+  `Client::sendSms()` (`POST /v1/send_sms`). It is a key of the array payload, the last argument of the `SmsRequest`
+  constructor, and `SmsRequest::getCallbackId()`. Without it, the default callback is used, as before. An id that is not
+  one of your callbacks throws a `RayoException` with status `422`, and no SMS is sent.
+
 ## [2.0.0] - 2026-12-13
 
 ### Added

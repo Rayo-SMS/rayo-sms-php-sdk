@@ -109,7 +109,7 @@ class Client
      *
      * @param SmsRequest|array<string, mixed> $payload SmsRequest model or associative array with keys:
      *                                                 fromLabel, smsBody, toMobileNumber, toGroup,
-     *                                                 clientRequestId, callbackWhenProcessedFlag,
+     *                                                 clientRequestId, callbackWhenProcessedFlag, callbackId,
      *                                                 simulateSendFlag, concatFlag, schedule
      * @return SmsResponse
      * @throws RayoException

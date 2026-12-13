@@ -75,6 +75,52 @@ class ModelsTest extends TestCase
         ], $request->toArray());
     }
 
+    public function testSmsRequestSerializesCallbackId(): void
+    {
+        $fromArray = SmsRequest::fromArray([
+            'fromLabel'                 => 'SENDER',
+            'smsBody'                   => 'Hello',
+            'toMobileNumber'            => '306900000001',
+            'callbackWhenProcessedFlag' => true,
+            'callbackId'                => '019b17c4-7c52-7d3a-9f5e-2b6a1c8d4e70',
+        ]);
+        $fromConstructor = new SmsRequest(
+            'SENDER',
+            'Hello',
+            '306900000001',
+            callbackWhenProcessedFlag: true,
+            callbackId: '019b17c4-7c52-7d3a-9f5e-2b6a1c8d4e70'
+        );
+
+        foreach ([$fromArray, $fromConstructor] as $request) {
+            $this->assertSame('019b17c4-7c52-7d3a-9f5e-2b6a1c8d4e70', $request->getCallbackId());
+            $this->assertSame([
+                'fromLabel'                 => 'SENDER',
+                'smsBody'                   => 'Hello',
+                'toMobileNumber'            => '306900000001',
+                'callbackWhenProcessedFlag' => true,
+                'callbackId'                => '019b17c4-7c52-7d3a-9f5e-2b6a1c8d4e70',
+            ], $request->toArray());
+        }
+    }
+
+    public function testSmsRequestOmitsCallbackIdWhenNotChosen(): void
+    {
+        $data = [
+            'fromLabel'                 => 'SENDER',
+            'smsBody'                   => 'Hello',
+            'toMobileNumber'            => '306900000001',
+            'callbackWhenProcessedFlag' => true,
+        ];
+
+        foreach ([$data, $data + ['callbackId' => null]] as $payload) {
+            $request = SmsRequest::fromArray($payload);
+
+            $this->assertNull($request->getCallbackId());
+            $this->assertSame($data, $request->toArray());
+        }
+    }
+
     public function testSmsRequestSerializesOneOffSchedule(): void
     {
         $request = SmsRequest::fromArray([
