@@ -20,11 +20,13 @@ class SmsRequest implements JsonSerializable
     private ?bool $simulateSendFlag;
     private ?bool $concatFlag;
     private ?SmsSchedule $schedule;
+    private ?string $callbackId;
 
     /**
      * @param string|string[]|null $toMobileNumber
      * @param string|string[]|null $toGroup
      * @param SmsSchedule|array<string, mixed>|null $schedule
+     * @param string|null $callbackId Id of the callback that receives the delivery statuses; see getCallbackId()
      * @throws RayoException
      */
     public function __construct(
@@ -36,7 +38,8 @@ class SmsRequest implements JsonSerializable
         ?bool $callbackWhenProcessedFlag = null,
         ?bool $simulateSendFlag = null,
         ?bool $concatFlag = null,
-        $schedule = null
+        $schedule = null,
+        ?string $callbackId = null
     ) {
         $this->fromLabel = trim($fromLabel);
         $this->smsBody = $smsBody;
@@ -47,6 +50,7 @@ class SmsRequest implements JsonSerializable
         $this->simulateSendFlag = $simulateSendFlag;
         $this->concatFlag = $concatFlag;
         $this->schedule = self::normalizeSchedule($schedule);
+        $this->callbackId = $callbackId === null ? null : trim($callbackId);
 
         $this->validate();
     }
@@ -73,7 +77,8 @@ class SmsRequest implements JsonSerializable
             isset($data['callbackWhenProcessedFlag']) ? self::assertBool($data['callbackWhenProcessedFlag'], 'callbackWhenProcessedFlag') : null,
             isset($data['simulateSendFlag']) ? self::assertBool($data['simulateSendFlag'], 'simulateSendFlag') : null,
             isset($data['concatFlag']) ? self::assertBool($data['concatFlag'], 'concatFlag') : null,
-            $data['schedule'] ?? null
+            $data['schedule'] ?? null,
+            isset($data['callbackId']) ? (string) $data['callbackId'] : null
         );
     }
 
@@ -106,6 +111,11 @@ class SmsRequest implements JsonSerializable
 
         if (!$hasMobile && !$hasGroup) {
             throw new RayoException("Either 'toMobileNumber' or 'toGroup' must be provided.");
+        }
+
+        // The API treats an empty id as not given, so the statuses would silently go to the default callback.
+        if ($this->callbackId === '') {
+            throw new RayoException("The 'callbackId' field cannot be empty. Omit it to use the default callback.");
         }
     }
 
@@ -155,6 +165,15 @@ class SmsRequest implements JsonSerializable
     }
 
     /**
+     * Id of the callback, one of those in the application settings, that receives the delivery statuses of this
+     * request. `null` uses the default callback. It has an effect only when `callbackWhenProcessedFlag` is `true`.
+     */
+    public function getCallbackId(): ?string
+    {
+        return $this->callbackId;
+    }
+
+    /**
      * @return array<string, mixed>
      */
     public function toArray(): array
@@ -178,6 +197,10 @@ class SmsRequest implements JsonSerializable
 
         if ($this->callbackWhenProcessedFlag !== null) {
             $payload['callbackWhenProcessedFlag'] = $this->callbackWhenProcessedFlag;
+        }
+
+        if ($this->callbackId !== null) {
+            $payload['callbackId'] = $this->callbackId;
         }
 
         if ($this->simulateSendFlag !== null) {

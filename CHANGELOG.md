@@ -8,6 +8,20 @@ reads; `composer.json` carries no `version` field.
 
 ## [Unreleased]
 
+### Added
+
+- Choose which of your account's callbacks receives the delivery statuses of an SMS, with the `callbackId` of
+  `Client::sendSms()` (`POST /v1/send_sms`). It is a key of the array payload, the last argument of the `SmsRequest`
+  constructor, and `SmsRequest::getCallbackId()`. Without it, the default callback is used, as before. An empty id
+  throws a `RayoException` before any request is sent. An id that is not one of your callbacks throws a
+  `RayoException` with status `422`, and no SMS is sent.
+
+### Changed
+
+- The README lists every separator that the API accepts between the mobile numbers of `toMobileNumber`: semicolons or
+  commas (recommended), new lines or spaces. The API now sends to each of the numbers separated with spaces; until now
+  it sent to none of them. Use spaces only when the numbers themselves have no spaces in them.
+
 ## [2.0.0] - 2026-12-13
 
 ### Added

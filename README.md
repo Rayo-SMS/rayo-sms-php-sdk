@@ -18,7 +18,7 @@ composer require rayo-sms/rayo-sms-php-sdk
 
 ## Quick Start
 
-Initialize the client with your API key (managed in **Actions -> Settings** inside the web application) and the API base URL (`https://<base-url>`):
+Initialize the client with your API key (managed in **Advanced -> Settings** inside the web application) and the API base URL (`https://<base-url>`):
 
 ```php
 <?php
@@ -62,7 +62,9 @@ try {
 
 ### 1. Sending an SMS (`POST /v1/send_sms`)
 
-You can send an SMS to one or more mobile numbers (separated by `;` or `,` or passed as an array) or to one or more contact groups registered in your account.
+You can send an SMS to one or more mobile numbers or to one or more contact groups registered in your account.
+
+Pass several mobile numbers as an array, or as a string separated with `;` or `,` (recommended), new lines or spaces. Use spaces as a separator only when the numbers themselves have no spaces in them.
 
 #### Using an Associative Array
 
@@ -103,6 +105,29 @@ $request = new SmsRequest(
 
 $response = $client->sendSms($request);
 ```
+
+#### Choosing the Callback That Receives the Delivery Statuses
+
+Your account can have several callbacks, for example one for each of your systems (see [Verifying Webhook Delivery Callbacks](#9-verifying-webhook-delivery-callbacks)). Set `callbackId` to the id of the callback that receives the delivery statuses of this SMS. You find the ids under **Advanced -> Settings -> Callbacks**:
+
+```php
+$response = $client->sendSms([
+    'fromLabel'                 => 'MYBRAND',
+    'toMobileNumber'            => '306912345678',
+    'smsBody'                   => 'Hello! Your order has been dispatched.',
+    'callbackWhenProcessedFlag' => true,
+    'callbackId'                => '019b17c4-7c52-7d3a-9f5e-2b6a1c8d4e70',
+]);
+```
+
+`SmsRequest` takes it as its last argument, which you can also pass by name: `callbackId: '019b17c4-7c52-7d3a-9f5e-2b6a1c8d4e70'`.
+
+- Without a `callbackId`, or with `null`, the default callback of your account is used.
+- An empty `callbackId`, for example from an environment variable that is not set, throws a `RayoException` before any request is sent. Spaces around the id are removed.
+- It has an effect only when `callbackWhenProcessedFlag` is `true`.
+- With a `schedule`, it applies to every SMS that the schedule sends.
+- An id that is not one of your callbacks throws a `RayoException` with HTTP status `422`, and no SMS is sent.
+- If the callback is disabled, the SMS is sent, but its delivery statuses are not. They don't go to the default callback instead.
 
 ---
 
@@ -439,9 +464,13 @@ foreach ($deliveries as $item) {
 
 ### 9. Verifying Webhook Delivery Callbacks
 
-When `callbackWhenProcessedFlag` is set to `true` and a Callback URL is configured under **Actions -> Settings -> Callbacks API**, the server sends every delivery status update to your endpoint as a signed `POST` request with a JSON body.
+Add a callback with the URL of your endpoint under **Advanced -> Settings -> Callbacks**. When an SMS is sent with `callbackWhenProcessedFlag` set to `true`, the server sends every delivery status update to it as a signed `POST` request with a JSON body.
 
-The Callback URL must start with `http://` or `https://` and be reachable from the internet: the server doesn't send callbacks to private or internal addresses such as `localhost`. It doesn't follow redirects either, so give the final address of your endpoint.
+You can add more than one callback. Each has its own id and its own signing secret, and one of them is the default: it receives the delivery statuses of every SMS that doesn't choose another one with [`callbackId`](#choosing-the-callback-that-receives-the-delivery-statuses). In each endpoint, verify the signature with the signing secret of its own callback.
+
+The server reads the URL, the signing secret and whether the callback is enabled when it sends each status update. An SMS that chose a callback which is now disabled or deleted gets no status updates, and they don't go to the default callback instead.
+
+The URL of a callback must start with `http://` or `https://` and be reachable from the internet: the server doesn't send callbacks to private or internal addresses such as `localhost`. It doesn't follow redirects either, so give the final address of your endpoint.
 
 Use `WebhookSignatureVerifier` to verify the HMAC-SHA256 signature header in constant time, and `CallbackPayload` to inspect the delivery report:
 

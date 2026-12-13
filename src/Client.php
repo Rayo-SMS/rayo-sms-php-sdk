@@ -33,7 +33,7 @@ class Client
     private string $baseUrl;
 
     /**
-     * @param string $apiKey The private API key from Actions -> Settings.
+     * @param string $apiKey The private API key from Advanced -> Settings.
      * @param string|array<string, mixed> $baseUrlOrOptions The API base URL (e.g. "https://<base-url>") or an options array containing 'base_url'.
      * @param array<string, mixed> $options Additional Guzzle/SDK options ('timeout', 'http_client', 'handler', 'headers', etc.).
      * @throws RayoException
@@ -109,7 +109,7 @@ class Client
      *
      * @param SmsRequest|array<string, mixed> $payload SmsRequest model or associative array with keys:
      *                                                 fromLabel, smsBody, toMobileNumber, toGroup,
-     *                                                 clientRequestId, callbackWhenProcessedFlag,
+     *                                                 clientRequestId, callbackWhenProcessedFlag, callbackId,
      *                                                 simulateSendFlag, concatFlag, schedule
      * @return SmsResponse
      * @throws RayoException

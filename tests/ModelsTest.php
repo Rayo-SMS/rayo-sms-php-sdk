@@ -6,6 +6,7 @@ namespace Rayo\SmsSdk\Tests;
 
 use DateTimeImmutable;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Rayo\SmsSdk\Exceptions\RayoException;
 use Rayo\SmsSdk\Models\BalanceResponse;
@@ -73,6 +74,104 @@ class ModelsTest extends TestCase
             'smsBody'   => 'Hello Group!',
             'toGroup'   => 'High Valued Customers;Promotion Customers',
         ], $request->toArray());
+    }
+
+    public function testSmsRequestSerializesCallbackId(): void
+    {
+        $fromArray = SmsRequest::fromArray([
+            'fromLabel'                 => 'SENDER',
+            'smsBody'                   => 'Hello',
+            'toMobileNumber'            => '306900000001',
+            'callbackWhenProcessedFlag' => true,
+            'callbackId'                => '019b17c4-7c52-7d3a-9f5e-2b6a1c8d4e70',
+        ]);
+        $fromConstructor = new SmsRequest(
+            'SENDER',
+            'Hello',
+            '306900000001',
+            callbackWhenProcessedFlag: true,
+            callbackId: '019b17c4-7c52-7d3a-9f5e-2b6a1c8d4e70'
+        );
+
+        foreach ([$fromArray, $fromConstructor] as $request) {
+            $this->assertSame('019b17c4-7c52-7d3a-9f5e-2b6a1c8d4e70', $request->getCallbackId());
+            $this->assertSame([
+                'fromLabel'                 => 'SENDER',
+                'smsBody'                   => 'Hello',
+                'toMobileNumber'            => '306900000001',
+                'callbackWhenProcessedFlag' => true,
+                'callbackId'                => '019b17c4-7c52-7d3a-9f5e-2b6a1c8d4e70',
+            ], $request->toArray());
+        }
+    }
+
+    public function testSmsRequestOmitsCallbackIdWhenNotChosen(): void
+    {
+        $data = [
+            'fromLabel'                 => 'SENDER',
+            'smsBody'                   => 'Hello',
+            'toMobileNumber'            => '306900000001',
+            'callbackWhenProcessedFlag' => true,
+        ];
+
+        foreach ([$data, $data + ['callbackId' => null]] as $payload) {
+            $request = SmsRequest::fromArray($payload);
+
+            $this->assertNull($request->getCallbackId());
+            $this->assertSame($data, $request->toArray());
+        }
+    }
+
+    /**
+     * @return array<string, array{mixed}>
+     */
+    public static function emptyCallbackIds(): array
+    {
+        return [
+            'empty string' => [''],
+            'only spaces'  => ['   '],
+            'false'        => [false], // what getenv() returns for a variable that is not set
+        ];
+    }
+
+    #[DataProvider('emptyCallbackIds')]
+    public function testSmsRequestFromArrayRejectsEmptyCallbackId(mixed $callbackId): void
+    {
+        $this->expectException(RayoException::class);
+        $this->expectExceptionMessage("The 'callbackId' field cannot be empty.");
+
+        SmsRequest::fromArray([
+            'fromLabel'      => 'SENDER',
+            'smsBody'        => 'Hello',
+            'toMobileNumber' => '306900000001',
+            'callbackId'     => $callbackId,
+        ]);
+    }
+
+    /**
+     * false is not here: in a strict_types file PHP itself refuses it for a ?string argument.
+     */
+    #[TestWith([''])]
+    #[TestWith(['   '])]
+    public function testSmsRequestConstructorRejectsEmptyCallbackId(string $callbackId): void
+    {
+        $this->expectException(RayoException::class);
+        $this->expectExceptionMessage("The 'callbackId' field cannot be empty.");
+
+        new SmsRequest('SENDER', 'Hello', '306900000001', callbackId: $callbackId);
+    }
+
+    public function testSmsRequestTrimsCallbackId(): void
+    {
+        $request = new SmsRequest(
+            'SENDER',
+            'Hello',
+            '306900000001',
+            callbackId: " 019b17c4-7c52-7d3a-9f5e-2b6a1c8d4e70\n"
+        );
+
+        $this->assertSame('019b17c4-7c52-7d3a-9f5e-2b6a1c8d4e70', $request->getCallbackId());
+        $this->assertSame('019b17c4-7c52-7d3a-9f5e-2b6a1c8d4e70', $request->toArray()['callbackId']);
     }
 
     public function testSmsRequestSerializesOneOffSchedule(): void
