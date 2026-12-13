@@ -8,6 +8,27 @@ reads; `composer.json` carries no `version` field.
 
 ## [Unreleased]
 
+### Added
+
+- `CallbackPayload` has getters for the rest of the callback's time fields: `getTimeZone()`,
+  `getRequestedTimestampInUserTimeZone()`, `getLastStatusUpdatedTimestampUtc()` and
+  `getLastStatusUpdatedTimestampInUserTimeZone()`. The timestamps are RFC 3339, while
+  `getLastStatusUpdatedTimestamp()` still returns the legacy RFC 822 one.
+
+### Removed
+
+- **Breaking:** support for `GET` delivery status callbacks. The server sends every callback as a `POST` request with a
+  JSON body, and no longer offers `GET`.
+  - `CallbackPayload::fromQueryString()` is removed. Use `CallbackPayload::fromJson()` with the raw request body.
+  - `WebhookSignatureVerifier` accepts only `POST` requests. For any other method, `verify()` and
+    `verifyPsr7Request()` return `false`, and `verifyOrThrow()` and `computeSignature()` throw a `RayoException`.
+
+### Fixed
+
+- `WebhookSignatureVerifier` accepts the callbacks of a Callback URL without a path, such as
+  `https://<your-domain>`. The server signs them with the path `/`, but a PSR-7 request may report an empty path, and
+  the signature then never matched.
+
 ## [1.0.0] - 2026-12-07
 
 The first release of the SDK, installed with `composer require rayo-sms/rayo-sms-php-sdk`. It supports the patched

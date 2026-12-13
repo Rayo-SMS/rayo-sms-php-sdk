@@ -7,22 +7,26 @@ namespace Rayo\SmsSdk\Webhooks;
 use Psr\Http\Message\ServerRequestInterface;
 use Rayo\SmsSdk\Exceptions\RayoException;
 
+/**
+ * Verifies the signature of the delivery status callbacks, which are always `POST` requests with a JSON body.
+ */
 class WebhookSignatureVerifier
 {
+    private const CALLBACK_METHOD = 'post';
     private const MESSAGE_PARTS_JOIN_CHAR = ',';
 
     /**
      * Compute the expected HMAC-SHA256 hex digest for an incoming callback request.
      *
      * According to the API specification:
-     * 1. Take the request method lower-cased ('get' or 'post').
-     * 2. If POST, take the Content-Type header value; otherwise use ''.
-     * 3. Take the request path (e.g. '/webhooks/sms').
-     * 4. Take the payload (raw request body for POST, query string for GET).
+     * 1. Take the request method lower-cased, which is always 'post'.
+     * 2. Take the value of the 'Content-Type' header.
+     * 3. Take the request path (e.g. '/webhooks/sms'), which is '/' for a Callback URL without a path.
+     * 4. Take the payload, which is the raw request body.
      * 5. Take the value of the 'Date' header.
      * 6. Join these 5 parts with ',' and compute HMAC-SHA256 hex digest with signing secret.
      *
-     * @throws RayoException
+     * @throws RayoException If the signing secret is empty or the method is not POST.
      */
     public static function computeSignature(
         string $signingSecret,
@@ -36,15 +40,18 @@ class WebhookSignatureVerifier
             throw new RayoException('Signing secret cannot be empty.');
         }
 
-        $normalizedMethod = strtolower(trim($method));
-        $effectiveContentType = $normalizedMethod === 'post' ? $contentType : '';
-        $effectivePayload = $normalizedMethod === 'get' ? ltrim($payload, '?') : $payload;
+        if (!self::isCallbackMethod($method)) {
+            throw new RayoException('Callbacks are always POST requests.');
+        }
+
+        // A PSR-7 URI returns an empty path for a URL without one, but the server signs the '/' that is requested.
+        $effectiveRequestPath = $requestPath === '' ? '/' : $requestPath;
 
         $stringToSign = implode(self::MESSAGE_PARTS_JOIN_CHAR, [
-            $normalizedMethod,
-            $effectiveContentType,
-            $requestPath,
-            $effectivePayload,
+            self::CALLBACK_METHOD,
+            $contentType,
+            $effectiveRequestPath,
+            $payload,
             $dateHeader,
         ]);
 
@@ -52,7 +59,7 @@ class WebhookSignatureVerifier
     }
 
     /**
-     * Verify a callback signature in constant time.
+     * Verify a callback signature in constant time. A request that is not a POST is never valid.
      *
      * @throws RayoException
      */
@@ -65,7 +72,7 @@ class WebhookSignatureVerifier
         string $dateHeader,
         string $contentType = ''
     ): bool {
-        if (trim($incomingSignature) === '') {
+        if (trim($incomingSignature) === '' || !self::isCallbackMethod($method)) {
             return false;
         }
 
@@ -109,7 +116,7 @@ class WebhookSignatureVerifier
     }
 
     /**
-     * Verify a PSR-7 ServerRequestInterface callback request.
+     * Verify a PSR-7 ServerRequestInterface callback request. A request that is not a POST is never valid.
      *
      * @param ServerRequestInterface $request
      * @param string $signingSecret
@@ -130,22 +137,19 @@ class WebhookSignatureVerifier
             return false;
         }
 
-        $method = strtolower($request->getMethod());
-        $contentType = $method === 'post' ? $request->getHeaderLine('Content-Type') : '';
-        $requestPath = $request->getUri()->getPath();
-        $payload = $method === 'post'
-            ? (string) $request->getBody()
-            : $request->getUri()->getQuery();
-        $dateHeader = $request->getHeaderLine('Date');
-
         return self::verify(
             $incomingSignature,
             $signingSecret,
-            $method,
-            $requestPath,
-            $payload,
-            $dateHeader,
-            $contentType
+            $request->getMethod(),
+            $request->getUri()->getPath(),
+            (string) $request->getBody(),
+            $request->getHeaderLine('Date'),
+            $request->getHeaderLine('Content-Type')
         );
+    }
+
+    private static function isCallbackMethod(string $method): bool
+    {
+        return strtolower(trim($method)) === self::CALLBACK_METHOD;
     }
 }

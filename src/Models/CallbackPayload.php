@@ -9,7 +9,7 @@ use JsonSerializable;
 use Rayo\SmsSdk\Exceptions\RayoException;
 
 /**
- * The delivery status report that the server sends to your Callback URL.
+ * The delivery status report that the server sends to your Callback URL, as the JSON body of a `POST` request.
  *
  * Every id is a string: `smsServerRequestId` and `internalSmsOutDeliveryId` are UUIDs. Callbacks sent
  * before they became UUIDs carried them as JSON numbers, which are still returned as strings.
@@ -24,7 +24,11 @@ class CallbackPayload implements ArrayAccess, JsonSerializable
     private string $status;
     private ?string $errorDescription;
     private ?string $requestTimestamp;
+    private ?string $requestedTimestampInUserTimeZone;
     private ?string $lastStatusUpdatedTimestamp;
+    private ?string $lastStatusUpdatedTimestampUtc;
+    private ?string $lastStatusUpdatedTimestampInUserTimeZone;
+    private ?string $timeZone;
     /** @var array<string, mixed> */
     private array $rawData;
 
@@ -42,13 +46,24 @@ class CallbackPayload implements ArrayAccess, JsonSerializable
         $this->status = isset($data['status']) ? (string) $data['status'] : '';
         $this->errorDescription = isset($data['errorDescription']) ? (string) $data['errorDescription'] : null;
 
-        // Support both 'requestTimestamp' (documented in OpenAPI) and 'requestedTimestamp' (sent by server)
+        // The server sends both: 'requestTimestamp' (UTC RFC 3339) is preferred, and 'requestedTimestamp' (legacy
+        // RFC 822) is only a fallback.
         $timestamp = $data['requestTimestamp'] ?? $data['requestedTimestamp'] ?? null;
         $this->requestTimestamp = $timestamp !== null ? (string) $timestamp : null;
 
+        $this->requestedTimestampInUserTimeZone = isset($data['requestedTimestampInUserTimeZone'])
+            ? (string) $data['requestedTimestampInUserTimeZone']
+            : null;
         $this->lastStatusUpdatedTimestamp = isset($data['lastStatusUpdatedTimestamp'])
             ? (string) $data['lastStatusUpdatedTimestamp']
             : null;
+        $this->lastStatusUpdatedTimestampUtc = isset($data['lastStatusUpdatedTimestampUtc'])
+            ? (string) $data['lastStatusUpdatedTimestampUtc']
+            : null;
+        $this->lastStatusUpdatedTimestampInUserTimeZone = isset($data['lastStatusUpdatedTimestampInUserTimeZone'])
+            ? (string) $data['lastStatusUpdatedTimestampInUserTimeZone']
+            : null;
+        $this->timeZone = isset($data['timeZone']) ? (string) $data['timeZone'] : null;
     }
 
     /**
@@ -70,14 +85,6 @@ class CallbackPayload implements ArrayAccess, JsonSerializable
         }
 
         return new self($decoded);
-    }
-
-    public static function fromQueryString(string $queryString): self
-    {
-        $params = [];
-        parse_str(ltrim($queryString, '?'), $params);
-
-        return new self($params);
     }
 
     /**
@@ -128,14 +135,54 @@ class CallbackPayload implements ArrayAccess, JsonSerializable
         return $this->errorDescription;
     }
 
+    /**
+     * When the SMS request was received, as a UTC RFC 3339 timestamp. A payload without `requestTimestamp` returns
+     * its `requestedTimestamp` instead, which is a legacy RFC 822 timestamp.
+     */
     public function getRequestTimestamp(): ?string
     {
         return $this->requestTimestamp;
     }
 
+    /**
+     * When the SMS request was received, as an RFC 3339 timestamp in the time zone of getTimeZone().
+     */
+    public function getRequestedTimestampInUserTimeZone(): ?string
+    {
+        return $this->requestedTimestampInUserTimeZone;
+    }
+
+    /**
+     * When the status last changed, as a legacy RFC 822 timestamp. Use getLastStatusUpdatedTimestampUtc() for the
+     * format that getRequestTimestamp() returns.
+     */
     public function getLastStatusUpdatedTimestamp(): ?string
     {
         return $this->lastStatusUpdatedTimestamp;
+    }
+
+    /**
+     * When the status last changed, as a UTC RFC 3339 timestamp.
+     */
+    public function getLastStatusUpdatedTimestampUtc(): ?string
+    {
+        return $this->lastStatusUpdatedTimestampUtc;
+    }
+
+    /**
+     * When the status last changed, as an RFC 3339 timestamp in the time zone of getTimeZone().
+     */
+    public function getLastStatusUpdatedTimestampInUserTimeZone(): ?string
+    {
+        return $this->lastStatusUpdatedTimestampInUserTimeZone;
+    }
+
+    /**
+     * IANA name of the user's time zone (e.g. `Europe/Amsterdam`), used for the `...InUserTimeZone` timestamps.
+     */
+    public function getTimeZone(): ?string
+    {
+        return $this->timeZone;
     }
 
     public function isDelivered(): bool
