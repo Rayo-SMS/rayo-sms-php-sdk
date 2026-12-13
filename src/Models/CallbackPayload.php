@@ -46,7 +46,8 @@ class CallbackPayload implements ArrayAccess, JsonSerializable
         $this->status = isset($data['status']) ? (string) $data['status'] : '';
         $this->errorDescription = isset($data['errorDescription']) ? (string) $data['errorDescription'] : null;
 
-        // Support both 'requestTimestamp' (documented in OpenAPI) and 'requestedTimestamp' (sent by server)
+        // The server sends both: 'requestTimestamp' (UTC RFC 3339) is preferred, and 'requestedTimestamp' (legacy
+        // RFC 822) is only a fallback.
         $timestamp = $data['requestTimestamp'] ?? $data['requestedTimestamp'] ?? null;
         $this->requestTimestamp = $timestamp !== null ? (string) $timestamp : null;
 
