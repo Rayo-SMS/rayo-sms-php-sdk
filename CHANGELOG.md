@@ -8,6 +8,8 @@ reads; `composer.json` carries no `version` field.
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-13
+
 ### Added
 
 - `CallbackPayload` has getters for the rest of the callback's time fields: `getTimeZone()`,
@@ -77,5 +79,6 @@ PHP releases `~8.2.35 || ~8.3.36 || ~8.4.27 || ~8.5.12`.
     returns `null` for them.
   - `WebhookSignatureVerifier` verifies their HMAC-SHA256 signatures.
 
-[Unreleased]: https://github.com/Rayo-SMS/rayo-sms-php-sdk/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/Rayo-SMS/rayo-sms-php-sdk/compare/v2.0.0...HEAD
+[2.0.0]: https://github.com/Rayo-SMS/rayo-sms-php-sdk/compare/v1.0.0...v2.0.0
 [1.0.0]: https://github.com/Rayo-SMS/rayo-sms-php-sdk/releases/tag/v1.0.0
