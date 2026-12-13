@@ -439,7 +439,9 @@ foreach ($deliveries as $item) {
 
 ### 9. Verifying Webhook Delivery Callbacks
 
-When `callbackWhenProcessedFlag` is set to `true` and a Callback URL is configured under **Actions -> Settings -> Callbacks API**, the server sends signed `GET` or `POST` webhook requests to your endpoint.
+When `callbackWhenProcessedFlag` is set to `true` and a Callback URL is configured under **Actions -> Settings -> Callbacks API**, the server sends every delivery status update to your endpoint as a signed `POST` request with a JSON body.
+
+The Callback URL must start with `http://` or `https://` and be reachable from the internet: the server doesn't send callbacks to private or internal addresses such as `localhost`. It doesn't follow redirects either, so give the final address of your endpoint.
 
 Use `WebhookSignatureVerifier` to verify the HMAC-SHA256 signature header in constant time, and `CallbackPayload` to inspect the delivery report:
 
@@ -449,13 +451,11 @@ use Rayo\SmsSdk\Webhooks\WebhookSignatureVerifier;
 
 $signingSecret     = getenv('SMS_CALLBACK_SIGNING_SECRET');
 $incomingSignature = $_SERVER['HTTP_<SIGNATURE_HEADER>'] ?? ''; // e.g. from your provider's signature header
-$method            = $_SERVER['REQUEST_METHOD'] ?? 'POST';
+$method            = $_SERVER['REQUEST_METHOD'] ?? '';
 $requestPath       = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
 $dateHeader        = $_SERVER['HTTP_DATE'] ?? '';
 $contentType       = $_SERVER['CONTENT_TYPE'] ?? '';
-$rawPayload        = strtoupper($method) === 'POST'
-    ? (string) file_get_contents('php://input')
-    : ($_SERVER['QUERY_STRING'] ?? '');
+$rawPayload        = (string) file_get_contents('php://input');
 
 if (!WebhookSignatureVerifier::verify(
     $incomingSignature,
@@ -471,10 +471,7 @@ if (!WebhookSignatureVerifier::verify(
     exit;
 }
 
-$callback = strtoupper($method) === 'POST'
-    ? CallbackPayload::fromJson($rawPayload)
-    : CallbackPayload::fromQueryString($rawPayload);
-
+$callback     = CallbackPayload::fromJson($rawPayload);
 $status       = $callback->getStatus();
 $mobileNumber = $callback->getMobileNumber();
 ```

@@ -8,6 +8,14 @@ reads; `composer.json` carries no `version` field.
 
 ## [Unreleased]
 
+### Removed
+
+- **Breaking:** support for `GET` delivery status callbacks. The server sends every callback as a `POST` request with a
+  JSON body, and no longer offers `GET`.
+  - `CallbackPayload::fromQueryString()` is removed. Use `CallbackPayload::fromJson()` with the raw request body.
+  - `WebhookSignatureVerifier` accepts only `POST` requests. For any other method, `verify()` and
+    `verifyPsr7Request()` return `false`, and `verifyOrThrow()` and `computeSignature()` throw a `RayoException`.
+
 ### Fixed
 
 - `WebhookSignatureVerifier` accepts the callbacks of a Callback URL without a path, such as

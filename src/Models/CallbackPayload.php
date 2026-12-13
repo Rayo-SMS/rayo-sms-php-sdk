@@ -9,7 +9,7 @@ use JsonSerializable;
 use Rayo\SmsSdk\Exceptions\RayoException;
 
 /**
- * The delivery status report that the server sends to your Callback URL.
+ * The delivery status report that the server sends to your Callback URL, as the JSON body of a `POST` request.
  *
  * Every id is a string: `smsServerRequestId` and `internalSmsOutDeliveryId` are UUIDs. Callbacks sent
  * before they became UUIDs carried them as JSON numbers, which are still returned as strings.
@@ -70,14 +70,6 @@ class CallbackPayload implements ArrayAccess, JsonSerializable
         }
 
         return new self($decoded);
-    }
-
-    public static function fromQueryString(string $queryString): self
-    {
-        $params = [];
-        parse_str(ltrim($queryString, '?'), $params);
-
-        return new self($params);
     }
 
     /**

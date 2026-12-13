@@ -52,32 +52,51 @@ class WebhookSignatureVerifierTest extends TestCase
         ));
     }
 
-    public function testGetCallbackSignatureVerificationIgnoresContentType(): void
+    public function testVerifyRejectsGetRequests(): void
     {
-        $method = 'GET';
         $requestPath = '/webhooks/sms-delivery';
-        $queryString = 'clientRequestId=20240316203045&mobileNumber=306900000001&status=delivered';
+        $queryString = 'mobileNumber=306900000001&status=delivered';
         $dateHeader = 'Wed, 21 Oct 2026 07:55:00 GMT';
+        $signature = hash_hmac(
+            'sha256',
+            implode(',', ['get', '', $requestPath, $queryString, $dateHeader]),
+            self::TEST_SECRET
+        );
 
-        // Per API spec step 2: for GET requests, content-type is treated as blank string "" even if present
-        $expectedStringToSign = implode(',', [
-            'get',
-            '',
+        $this->assertFalse(WebhookSignatureVerifier::verify(
+            $signature,
+            self::TEST_SECRET,
+            'GET',
             $requestPath,
             $queryString,
-            $dateHeader,
-        ]);
-        $expectedSignature = hash_hmac('sha256', $expectedStringToSign, self::TEST_SECRET);
-
-        $this->assertTrue(WebhookSignatureVerifier::verify(
-            $expectedSignature,
-            self::TEST_SECRET,
-            $method,
-            $requestPath,
-            '?' . $queryString,
-            $dateHeader,
-            'application/x-www-form-urlencoded'
+            $dateHeader
         ));
+
+        $request = new ServerRequest(
+            'GET',
+            'https://client.example.invalid' . $requestPath . '?' . $queryString,
+            ['Date' => $dateHeader, self::TEST_SIGNATURE_HEADER => $signature]
+        );
+
+        $this->assertFalse(WebhookSignatureVerifier::verifyPsr7Request(
+            $request,
+            self::TEST_SECRET,
+            self::TEST_SIGNATURE_HEADER
+        ));
+    }
+
+    public function testComputeSignatureThrowsForGetRequests(): void
+    {
+        $this->expectException(RayoException::class);
+        $this->expectExceptionMessage('Callbacks are always POST requests.');
+
+        WebhookSignatureVerifier::computeSignature(
+            self::TEST_SECRET,
+            'GET',
+            '/webhooks/sms-delivery',
+            'status=delivered',
+            'Wed, 21 Oct 2026 07:55:00 GMT'
+        );
     }
 
     public function testVerifyReturnsFalseForTamperedPayload(): void
