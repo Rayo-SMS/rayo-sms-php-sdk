@@ -219,6 +219,27 @@ class ClientTest extends TestCase
         ], json_decode((string) $history[0]['request']->getBody(), true));
     }
 
+    public function testSendSmsRejectsEmptyCallbackIdWithoutSendingRequest(): void
+    {
+        $history = [];
+        $client = $this->createMockClient([], $history);
+
+        try {
+            $client->sendSms([
+                'fromLabel'                 => 'SENDERID',
+                'toMobileNumber'            => '306900000001',
+                'smsBody'                   => 'Test',
+                'callbackWhenProcessedFlag' => true,
+                'callbackId'                => false,
+            ]);
+            $this->fail('Expected RayoException to be thrown.');
+        } catch (RayoException $e) {
+            $this->assertStringContainsString("The 'callbackId' field cannot be empty.", $e->getMessage());
+        }
+
+        $this->assertCount(0, $history);
+    }
+
     public function testSendSmsError422WithUnknownCallbackId(): void
     {
         $client = $this->createMockClient([

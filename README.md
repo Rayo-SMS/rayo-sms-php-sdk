@@ -122,7 +122,8 @@ $response = $client->sendSms([
 
 `SmsRequest` takes it as its last argument, which you can also pass by name: `callbackId: '019b17c4-7c52-7d3a-9f5e-2b6a1c8d4e70'`.
 
-- Without a `callbackId`, the default callback of your account is used.
+- Without a `callbackId`, or with `null`, the default callback of your account is used.
+- An empty `callbackId`, for example from an environment variable that is not set, throws a `RayoException` before any request is sent. Spaces around the id are removed.
 - It has an effect only when `callbackWhenProcessedFlag` is `true`.
 - With a `schedule`, it applies to every SMS that the schedule sends.
 - An id that is not one of your callbacks throws a `RayoException` with HTTP status `422`, and no SMS is sent.

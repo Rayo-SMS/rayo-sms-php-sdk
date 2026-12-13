@@ -50,7 +50,7 @@ class SmsRequest implements JsonSerializable
         $this->simulateSendFlag = $simulateSendFlag;
         $this->concatFlag = $concatFlag;
         $this->schedule = self::normalizeSchedule($schedule);
-        $this->callbackId = $callbackId;
+        $this->callbackId = $callbackId === null ? null : trim($callbackId);
 
         $this->validate();
     }
@@ -111,6 +111,11 @@ class SmsRequest implements JsonSerializable
 
         if (!$hasMobile && !$hasGroup) {
             throw new RayoException("Either 'toMobileNumber' or 'toGroup' must be provided.");
+        }
+
+        // The API treats an empty id as not given, so the statuses would silently go to the default callback.
+        if ($this->callbackId === '') {
+            throw new RayoException("The 'callbackId' field cannot be empty. Omit it to use the default callback.");
         }
     }
 
