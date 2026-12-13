@@ -85,6 +85,30 @@ class WebhookSignatureVerifierTest extends TestCase
         ));
     }
 
+    public function testVerifyOrThrowThrowsForCorrectlySignedGetRequests(): void
+    {
+        $requestPath = '/webhooks/sms-delivery';
+        $queryString = 'mobileNumber=306900000001&status=delivered';
+        $dateHeader = 'Wed, 21 Oct 2026 07:55:00 GMT';
+        $signature = hash_hmac(
+            'sha256',
+            implode(',', ['get', '', $requestPath, $queryString, $dateHeader]),
+            self::TEST_SECRET
+        );
+
+        $this->expectException(RayoException::class);
+        $this->expectExceptionMessage('Invalid webhook callback signature.');
+
+        WebhookSignatureVerifier::verifyOrThrow(
+            $signature,
+            self::TEST_SECRET,
+            'GET',
+            $requestPath,
+            $queryString,
+            $dateHeader
+        );
+    }
+
     public function testComputeSignatureThrowsForGetRequests(): void
     {
         $this->expectException(RayoException::class);
