@@ -18,7 +18,7 @@ composer require rayo-sms/rayo-sms-php-sdk
 
 ## Quick Start
 
-Initialize the client with your API key (managed in **Actions -> Settings** inside the web application) and the API base URL (`https://<base-url>`):
+Initialize the client with your API key (managed in **Advanced -> Settings** inside the web application) and the API base URL (`https://<base-url>`):
 
 ```php
 <?php
@@ -108,7 +108,7 @@ $response = $client->sendSms($request);
 
 #### Choosing the Callback That Receives the Delivery Statuses
 
-Your account can have several callbacks, for example one for each of your systems (see [Verifying Webhook Delivery Callbacks](#9-verifying-webhook-delivery-callbacks)). Set `callbackId` to the id of the callback that receives the delivery statuses of this SMS. You find the ids under **Actions -> Settings -> Callbacks**:
+Your account can have several callbacks, for example one for each of your systems (see [Verifying Webhook Delivery Callbacks](#9-verifying-webhook-delivery-callbacks)). Set `callbackId` to the id of the callback that receives the delivery statuses of this SMS. You find the ids under **Advanced -> Settings -> Callbacks**:
 
 ```php
 $response = $client->sendSms([
@@ -463,7 +463,7 @@ foreach ($deliveries as $item) {
 
 ### 9. Verifying Webhook Delivery Callbacks
 
-Add a callback with the URL of your endpoint under **Actions -> Settings -> Callbacks**. When an SMS is sent with `callbackWhenProcessedFlag` set to `true`, the server sends every delivery status update to it as a signed `POST` request with a JSON body.
+Add a callback with the URL of your endpoint under **Advanced -> Settings -> Callbacks**. When an SMS is sent with `callbackWhenProcessedFlag` set to `true`, the server sends every delivery status update to it as a signed `POST` request with a JSON body.
 
 You can add more than one callback. Each has its own id and its own signing secret, and one of them is the default: it receives the delivery statuses of every SMS that doesn't choose another one with [`callbackId`](#choosing-the-callback-that-receives-the-delivery-statuses). In each endpoint, verify the signature with the signing secret of its own callback.
 
