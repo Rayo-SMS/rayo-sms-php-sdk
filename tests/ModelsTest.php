@@ -249,6 +249,36 @@ class ModelsTest extends TestCase
         $this->assertFalse($sent->isDelivered());
     }
 
+    public function testCallbackPayloadTimestampsAndTimeZone(): void
+    {
+        $payload = CallbackPayload::fromJson((string) json_encode([
+            'timeZone'                                 => 'Europe/Amsterdam',
+            'requestTimestamp'                         => '2026-10-21T10:00:00Z',
+            'requestedTimestamp'                       => 'Wed, 21 Oct 2026 10:00:00 +0000',
+            'requestedTimestampInUserTimeZone'         => '2026-10-21T12:00:00+02:00',
+            'lastStatusUpdatedTimestamp'               => 'Wed, 21 Oct 2026 10:00:05 +0000',
+            'lastStatusUpdatedTimestampUtc'            => '2026-10-21T10:00:05Z',
+            'lastStatusUpdatedTimestampInUserTimeZone' => '2026-10-21T12:00:05+02:00',
+        ]));
+
+        $this->assertSame('Europe/Amsterdam', $payload->getTimeZone());
+        $this->assertSame('2026-10-21T10:00:00Z', $payload->getRequestTimestamp());
+        $this->assertSame('2026-10-21T12:00:00+02:00', $payload->getRequestedTimestampInUserTimeZone());
+        $this->assertSame('Wed, 21 Oct 2026 10:00:05 +0000', $payload->getLastStatusUpdatedTimestamp());
+        $this->assertSame('2026-10-21T10:00:05Z', $payload->getLastStatusUpdatedTimestampUtc());
+        $this->assertSame('2026-10-21T12:00:05+02:00', $payload->getLastStatusUpdatedTimestampInUserTimeZone());
+    }
+
+    public function testCallbackPayloadReturnsNullForMissingTimestampsAndTimeZone(): void
+    {
+        $payload = CallbackPayload::fromJson('{"status":"sent"}');
+
+        $this->assertNull($payload->getTimeZone());
+        $this->assertNull($payload->getRequestedTimestampInUserTimeZone());
+        $this->assertNull($payload->getLastStatusUpdatedTimestampUtc());
+        $this->assertNull($payload->getLastStatusUpdatedTimestampInUserTimeZone());
+    }
+
     public function testCallbackPayloadWithoutClientRequestIdAndErrorDescription(): void
     {
         // The callback leaves both out when they are blank; it never sends them as null or empty.

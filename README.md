@@ -480,6 +480,12 @@ The callback leaves out `clientRequestId` when the SMS was sent without one, and
 
 Every id in the callback is a string. `getSmsServerRequestId()` is the UUID that `sendSms()` returned, and `getInternalSmsOutDeliveryId()` is the UUID of the message, the same as `Message::getId()` from `listMessages()`. Callbacks used to send these ids as JSON numbers; store them as strings.
 
+The callback's timestamps are:
+
+- `getRequestTimestamp()` and `getLastStatusUpdatedTimestampUtc()`: when the SMS request was received and when the status last changed, in UTC (RFC 3339).
+- `getRequestedTimestampInUserTimeZone()` and `getLastStatusUpdatedTimestampInUserTimeZone()`: the same moments in your time zone (RFC 3339). `getTimeZone()` returns its IANA name, e.g. `Europe/Amsterdam`.
+- `getLastStatusUpdatedTimestamp()`: when the status last changed, in the legacy RFC 822 format. Prefer `getLastStatusUpdatedTimestampUtc()`.
+
 You can also verify a PSR-7 `ServerRequestInterface` directly:
 
 ```php

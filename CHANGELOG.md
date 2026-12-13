@@ -8,6 +8,13 @@ reads; `composer.json` carries no `version` field.
 
 ## [Unreleased]
 
+### Added
+
+- `CallbackPayload` has getters for the rest of the callback's time fields: `getTimeZone()`,
+  `getRequestedTimestampInUserTimeZone()`, `getLastStatusUpdatedTimestampUtc()` and
+  `getLastStatusUpdatedTimestampInUserTimeZone()`. The timestamps are RFC 3339, while
+  `getLastStatusUpdatedTimestamp()` still returns the legacy RFC 822 one.
+
 ### Removed
 
 - **Breaking:** support for `GET` delivery status callbacks. The server sends every callback as a `POST` request with a

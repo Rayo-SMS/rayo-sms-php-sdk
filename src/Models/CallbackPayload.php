@@ -24,7 +24,11 @@ class CallbackPayload implements ArrayAccess, JsonSerializable
     private string $status;
     private ?string $errorDescription;
     private ?string $requestTimestamp;
+    private ?string $requestedTimestampInUserTimeZone;
     private ?string $lastStatusUpdatedTimestamp;
+    private ?string $lastStatusUpdatedTimestampUtc;
+    private ?string $lastStatusUpdatedTimestampInUserTimeZone;
+    private ?string $timeZone;
     /** @var array<string, mixed> */
     private array $rawData;
 
@@ -46,9 +50,19 @@ class CallbackPayload implements ArrayAccess, JsonSerializable
         $timestamp = $data['requestTimestamp'] ?? $data['requestedTimestamp'] ?? null;
         $this->requestTimestamp = $timestamp !== null ? (string) $timestamp : null;
 
+        $this->requestedTimestampInUserTimeZone = isset($data['requestedTimestampInUserTimeZone'])
+            ? (string) $data['requestedTimestampInUserTimeZone']
+            : null;
         $this->lastStatusUpdatedTimestamp = isset($data['lastStatusUpdatedTimestamp'])
             ? (string) $data['lastStatusUpdatedTimestamp']
             : null;
+        $this->lastStatusUpdatedTimestampUtc = isset($data['lastStatusUpdatedTimestampUtc'])
+            ? (string) $data['lastStatusUpdatedTimestampUtc']
+            : null;
+        $this->lastStatusUpdatedTimestampInUserTimeZone = isset($data['lastStatusUpdatedTimestampInUserTimeZone'])
+            ? (string) $data['lastStatusUpdatedTimestampInUserTimeZone']
+            : null;
+        $this->timeZone = isset($data['timeZone']) ? (string) $data['timeZone'] : null;
     }
 
     /**
@@ -120,14 +134,54 @@ class CallbackPayload implements ArrayAccess, JsonSerializable
         return $this->errorDescription;
     }
 
+    /**
+     * When the SMS request was received, as a UTC RFC 3339 timestamp. A payload without `requestTimestamp` returns
+     * its `requestedTimestamp` instead, which is a legacy RFC 822 timestamp.
+     */
     public function getRequestTimestamp(): ?string
     {
         return $this->requestTimestamp;
     }
 
+    /**
+     * When the SMS request was received, as an RFC 3339 timestamp in the time zone of getTimeZone().
+     */
+    public function getRequestedTimestampInUserTimeZone(): ?string
+    {
+        return $this->requestedTimestampInUserTimeZone;
+    }
+
+    /**
+     * When the status last changed, as a legacy RFC 822 timestamp. Use getLastStatusUpdatedTimestampUtc() for the
+     * format that getRequestTimestamp() returns.
+     */
     public function getLastStatusUpdatedTimestamp(): ?string
     {
         return $this->lastStatusUpdatedTimestamp;
+    }
+
+    /**
+     * When the status last changed, as a UTC RFC 3339 timestamp.
+     */
+    public function getLastStatusUpdatedTimestampUtc(): ?string
+    {
+        return $this->lastStatusUpdatedTimestampUtc;
+    }
+
+    /**
+     * When the status last changed, as an RFC 3339 timestamp in the time zone of getTimeZone().
+     */
+    public function getLastStatusUpdatedTimestampInUserTimeZone(): ?string
+    {
+        return $this->lastStatusUpdatedTimestampInUserTimeZone;
+    }
+
+    /**
+     * IANA name of the user's time zone (e.g. `Europe/Amsterdam`), used for the `...InUserTimeZone` timestamps.
+     */
+    public function getTimeZone(): ?string
+    {
+        return $this->timeZone;
     }
 
     public function isDelivered(): bool
