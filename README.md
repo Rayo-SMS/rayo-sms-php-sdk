@@ -66,6 +66,14 @@ You can send an SMS to one or more mobile numbers or to one or more contact grou
 
 Pass several mobile numbers as an array, or as a string separated with `;` or `,` (recommended), new lines or spaces. Use spaces as a separator only when the numbers themselves have no spaces in them.
 
+The API refuses the whole request, and sends no SMS to anyone, when:
+
+- `fromLabel` is not one of your sender IDs, or is one that is not active or not confirmed;
+- any of the names in `toGroup` is not one of your groups;
+- neither `toMobileNumber` nor `toGroup` has a recipient, for example because they have only separators.
+
+`sendSms()` then throws a `RayoException` with HTTP status `422`, and `getResultDescription()` returns the reason. The SDK itself rejects a missing or blank `fromLabel` or `smsBody`, an `smsBody` of more than 1000 characters, and a request with both `toMobileNumber` and `toGroup` missing or blank, before any request is sent. A group that has no contacts is accepted, although nothing is sent to it.
+
 #### Using an Associative Array
 
 ```php
@@ -134,6 +142,8 @@ $response = $client->sendSms([
 ### 2. Scheduling One-Off or Recurring SMS Delivery (`POST /v1/send_sms`)
 
 Pass a `schedule` object instead of the removed `scheduledAt` field. The schedule starts at least five minutes in the future.
+
+The sender ID, the groups and the recipients are checked when you create the schedule, as they are for an [immediate send](#1-sending-an-sms-post-v1send_sms). If the API refuses them, `sendSms()` throws a `RayoException` with HTTP status `422` and no schedule is created.
 
 #### One-Off Schedule
 
@@ -229,7 +239,7 @@ if ($enabled->isExpired()) {
 }
 ```
 
-Both methods return a `ScheduleStateChangeResponse` with `getSmsRequestScheduleState()` set to `ScheduleStateChangeResponse::STATE_ACTIVE`, `STATE_DISABLED`, or `STATE_EXPIRED`. A one-off schedule cannot be enabled after its start time has passed, and if your account has to submit company details, they must be confirmed before you can enable a schedule. Refused state changes throw a `RayoException` with HTTP status `422`, and sending the request again will not change that. A temporary failure, for example while the underlying scheduled invocations are updated, throws a `RayoException` with a `5XX` status: you can send the request again.
+Both methods return a `ScheduleStateChangeResponse` with `getSmsRequestScheduleState()` set to `ScheduleStateChangeResponse::STATE_ACTIVE`, `STATE_DISABLED`, or `STATE_EXPIRED`. A one-off schedule cannot be enabled after its start time has passed. The sender ID of the schedule must be active and confirmed, otherwise the schedule stays `disabled`. If your account has to submit company details, they must be confirmed before you can enable a schedule. Refused state changes throw a `RayoException` with HTTP status `422`, and sending the request again will not change that. A temporary failure, for example while the underlying scheduled invocations are updated, throws a `RayoException` with a `5XX` status: you can send the request again.
 
 ---
 
