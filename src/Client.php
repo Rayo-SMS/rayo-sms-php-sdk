@@ -107,6 +107,11 @@ class Client
     /**
      * Send an SMS or schedule an SMS for future delivery (`POST /v1/send_sms`).
      *
+     * A RayoException with status `422` means that the API refused the request, and no SMS is sent or scheduled:
+     * for example because `fromLabel` is not one of your sender ids, or is not active or not confirmed, because any
+     * of the names in `toGroup` is not one of your groups, or because neither `toMobileNumber` nor `toGroup` has a
+     * recipient. RayoException::getResultDescription() returns the reason.
+     *
      * @param SmsRequest|array<string, mixed> $payload SmsRequest model or associative array with keys:
      *                                                 fromLabel, smsBody, toMobileNumber, toGroup,
      *                                                 clientRequestId, callbackWhenProcessedFlag, callbackId,
@@ -439,9 +444,10 @@ class Client
      * A recurring schedule whose `endsAt` passed while it was disabled moves to state `expired`
      * instead of `active`; check ScheduleStateChangeResponse::getSmsRequestScheduleState().
      *
-     * A RayoException with status `422` is final, for example because the schedule is not `disabled`:
-     * sending the request again will not change that. One with a `5XX` status is a temporary failure:
-     * you can send the request again.
+     * A RayoException with status `422` is final, for example because the schedule is not `disabled`, or
+     * because its sender id is not active or not confirmed: the schedule is not enabled, and sending the
+     * request again will not change that. One with a `5XX` status is a temporary failure: you can send the
+     * request again.
      *
      * @param string $scheduleId Identifier returned as `smsRequestScheduleId` when the SMS was scheduled.
      * @return ScheduleStateChangeResponse

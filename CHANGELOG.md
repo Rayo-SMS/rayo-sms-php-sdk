@@ -8,6 +8,20 @@ reads; `composer.json` carries no `version` field.
 
 ## [Unreleased]
 
+### Changed
+
+- The API now refuses, with a `422`, requests that it used to accept although some or all of their SMS could never be
+  sent. The SDK throws a `RayoException` for them, where it used to return a successful response. This is a change of
+  the API, so it applies to every version of the SDK. The README and the docblocks now describe it.
+  - `Client::sendSms()` with a `schedule`, when any of the names in `toGroup` is not one of your groups, or when the
+    sender ID in `fromLabel` is not active or not confirmed. No schedule is created. An immediate send was already
+    refused.
+  - `Client::sendSms()`, with or without a `schedule`, when neither `toMobileNumber` nor `toGroup` has a recipient, for
+    example because they have only separators. When both are missing or blank, the SDK throws before any request is
+    sent, as before.
+  - `Client::enableSchedule()`, when the sender ID of the schedule is not active or not confirmed. The schedule stays
+    `disabled`.
+
 ## [2.1.0] - 2026-12-13
 
 ### Added

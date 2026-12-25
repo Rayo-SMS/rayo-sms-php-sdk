@@ -273,6 +273,86 @@ class ClientTest extends TestCase
         }
     }
 
+    /**
+     * @return array<string, array{array<string, mixed>, string, string}>
+     */
+    public static function refusedSendProvider(): array
+    {
+        $schedule = ['type' => 'one_off', 'startsAt' => '2026-12-13T11:34:29+02:00'];
+        $scheduleError = 'Cannot create the SMS Request Schedule';
+        $recipientsError = 'Recipients are missing';
+        $recipientsDescription = 'ERROR: at least one of toMobileNumber and toGroup must have a recipient';
+
+        return [
+            'schedule to an unknown group' => [
+                ['toGroup' => 'Newsletter;Unknown', 'schedule' => $schedule],
+                $scheduleError,
+                'ERROR: To group is not Group of User',
+            ],
+            'schedule from an inactive sender ID' => [
+                ['toMobileNumber' => '306900000001', 'schedule' => $schedule],
+                $scheduleError,
+                'ERROR: From label is not active',
+            ],
+            'schedule from an unconfirmed sender ID' => [
+                ['toMobileNumber' => '306900000001', 'schedule' => $schedule],
+                $scheduleError,
+                'ERROR: From label is not confirmed',
+            ],
+            'schedule with only separators as recipients' => [
+                ['toMobileNumber' => ';,', 'toGroup' => ';', 'schedule' => $schedule],
+                $recipientsError,
+                $recipientsDescription,
+            ],
+            'immediate send with only separators as recipients' => [
+                ['toMobileNumber' => ';,', 'toGroup' => ';'],
+                $recipientsError,
+                $recipientsDescription,
+            ],
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $payload
+     */
+    #[DataProvider('refusedSendProvider')]
+    public function testSendSmsError422WithRefusedSenderOrRecipients(
+        array $payload,
+        string $error,
+        string $resultDescription
+    ): void {
+        $history = [];
+        $client = $this->createMockClient([
+            new Response(422, ['Content-Type' => 'application/json'], (string) json_encode([
+                'result' => [
+                    'username'             => 'demo_user',
+                    'resultCode'           => '0',
+                    'resultDescription'    => $resultDescription,
+                    'clientRequestId'      => null,
+                    'smsServerRequestId'   => null,
+                    'smsRequestScheduleId' => null,
+                ],
+                'error' => $error,
+            ])),
+        ], $history);
+
+        try {
+            $client->sendSms(['fromLabel' => 'SENDERID', 'smsBody' => 'Test'] + $payload);
+            $this->fail('Expected RayoException to be thrown.');
+        } catch (RayoException $e) {
+            $this->assertSame(422, $e->getStatusCode());
+            $this->assertSame($error, $e->getErrorMessage());
+            $this->assertSame('0', $e->getResultCode());
+            $this->assertSame($resultDescription, $e->getResultDescription());
+        }
+
+        $this->assertCount(1, $history);
+        $this->assertEquals(
+            ['fromLabel' => 'SENDERID', 'smsBody' => 'Test'] + $payload,
+            json_decode((string) $history[0]['request']->getBody(), true)
+        );
+    }
+
     public function testSendSmsWithModelAndRecurringSchedule(): void
     {
         $history = [];
@@ -654,6 +734,23 @@ class ClientTest extends TestCase
 
         try {
             $client->disableSchedule('e0b107da-669a-40f5-b4d0-24fc70409307');
+            $this->fail('Expected RayoException to be thrown.');
+        } catch (RayoException $e) {
+            $this->assertSame(422, $e->getStatusCode());
+            $this->assertSame($message, $e->getErrorMessage());
+            $this->assertSame('API Request Failed: ' . $message, $e->getMessage());
+        }
+    }
+
+    public function testEnableScheduleError422WithInactiveSender(): void
+    {
+        $message = 'Problem enabling SMS Request Schedule: error From label is not active';
+        $client = $this->createMockClient([
+            new Response(422, ['Content-Type' => 'application/json'], (string) json_encode(['error' => $message])),
+        ]);
+
+        try {
+            $client->enableSchedule('e0b107da-669a-40f5-b4d0-24fc70409307');
             $this->fail('Expected RayoException to be thrown.');
         } catch (RayoException $e) {
             $this->assertSame(422, $e->getStatusCode());
