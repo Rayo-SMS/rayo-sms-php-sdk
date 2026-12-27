@@ -8,6 +8,14 @@ reads; `composer.json` carries no `version` field.
 
 ## [Unreleased]
 
+### Added
+
+- List the sender IDs of your account (`GET /v1/sender_ids`), so that you know what you can send as `fromLabel`, with
+  `Client::listSenderIds()` and `Client::iterateSenderIds()`. They take a `SenderIdsQuery`, or an array with the
+  optional `sort`, `limit`, `usable` and `cursor`. Set `usable` to `true` for only the active and confirmed ones, which
+  are those that you can send an SMS from. Each `SenderId` has its label, its type, whether it is usable and active,
+  its confirmation state and its creation time.
+
 ## [2.2.0] - 2026-12-27
 
 ### Added

@@ -23,8 +23,8 @@ class MessagesQuery implements JsonSerializable
 {
     public const SORT_ASC = ListQuery::SORT_ASC;
     public const SORT_DESC = ListQuery::SORT_DESC;
-    public const MIN_LIMIT = 1;
-    public const MAX_LIMIT = 100;
+    public const MIN_LIMIT = ListQuery::MIN_LIMIT;
+    public const MAX_LIMIT = ListQuery::MAX_LIMIT;
     public const MAX_SMS_SERVER_REQUEST_IDS = 100;
 
     private const ALLOWED_FIELDS = [
@@ -89,7 +89,7 @@ class MessagesQuery implements JsonSerializable
         ?string $cursor = null
     ) {
         $this->sort = ListQuery::normalizeSort($sort);
-        $this->limit = self::normalizeLimit($limit);
+        $this->limit = ListQuery::normalizeLimit($limit);
         $this->dateFrom = ListQuery::normalizeDateTime($dateFrom, 'dateFrom');
         $this->dateTo = ListQuery::normalizeDateTime($dateTo, 'dateTo');
         ListQuery::assertWindow($this->dateFrom, $this->dateTo);
@@ -250,22 +250,6 @@ class MessagesQuery implements JsonSerializable
     public function jsonSerialize(): array
     {
         return $this->toArray();
-    }
-
-    /**
-     * @throws RayoException
-     */
-    private static function normalizeLimit(?int $limit): ?int
-    {
-        if ($limit !== null && ($limit < self::MIN_LIMIT || $limit > self::MAX_LIMIT)) {
-            throw new RayoException(sprintf(
-                "The 'limit' field must be from %d to %d.",
-                self::MIN_LIMIT,
-                self::MAX_LIMIT
-            ));
-        }
-
-        return $limit;
     }
 
     /**

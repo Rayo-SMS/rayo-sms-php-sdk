@@ -1,6 +1,6 @@
 # Rayo SMS PHP SDK
 
-Official PHP SDK for the Rayo SMS Gateway API. Easily integrate Web-to-SMS functionality, schedule one-off or recurring SMS deliveries, disable, enable, or delete schedules, preview the parts and the cost of an SMS, fetch account credit balances, list credit orders, list sent messages, track delivery statuses, and verify webhook callbacks in your PHP applications.
+Official PHP SDK for the Rayo SMS Gateway API. Easily integrate Web-to-SMS functionality, schedule one-off or recurring SMS deliveries, disable, enable, or delete schedules, preview the parts and the cost of an SMS, fetch account credit balances, list credit orders, list sender IDs, list sent messages, track delivery statuses, and verify webhook callbacks in your PHP applications.
 
 ## Requirements
 
@@ -71,7 +71,7 @@ Pass several mobile numbers as an array, or as a string separated with `;` or `,
 
 The API refuses the whole request, and sends no SMS to anyone, when:
 
-- `fromLabel` is not one of your sender IDs, or is one that is not active or not confirmed;
+- `fromLabel` is not one of your sender IDs, or is one that is not active or not confirmed ([`listSenderIds()`](#8-listing-sender-ids-get-v1sender_ids) tells you which ones you can use);
 - any of the names in `toGroup` is not one of your groups;
 - neither `toMobileNumber` nor `toGroup` has a recipient, for example because they have only separators;
 - there is no `toGroup`, and none of the numbers in `toMobileNumber` is valid (see [Invalid Mobile Numbers](#invalid-mobile-numbers)).
@@ -130,11 +130,11 @@ A number like that doesn't stop the others:
 - When at least one other number is valid, or there is a `toGroup`, `sendSms()` returns a successful response. The API sends to the valid numbers, and records each other one as a message with the status `failure` (`DeliveryStatus::FAILURE`), which costs no credits. A schedule does the same every time it runs.
 - When no number is valid and there is no `toGroup`, `sendSms()` throws a `RayoException` with HTTP status `422`, and nothing is sent or scheduled. `getResultDescription()` returns the numbers and the reasons.
 
-You find these failures with [`listMessages()`](#8-listing-messages-get-v1messages), [`checkStatus()`](#9-checking-sms-delivery-status-get-v1check_status) and the [delivery status callback](#10-verifying-webhook-delivery-callbacks). Their `getMobileNumber()` returns the number as you gave it, without spaces and punctuation, so it can start with `+` or `00`. In the messages and the callback, `getErrorDescription()` returns the reason.
+You find these failures with [`listMessages()`](#9-listing-messages-get-v1messages), [`checkStatus()`](#10-checking-sms-delivery-status-get-v1check_status) and the [delivery status callback](#11-verifying-webhook-delivery-callbacks). Their `getMobileNumber()` returns the number as you gave it, without spaces and punctuation, so it can start with `+` or `00`. In the messages and the callback, `getErrorDescription()` returns the reason.
 
 #### Choosing the Callback That Receives the Delivery Statuses
 
-Your account can have several callbacks, for example one for each of your systems (see [Verifying Webhook Delivery Callbacks](#10-verifying-webhook-delivery-callbacks)). Set `callbackId` to the id of the callback that receives the delivery statuses of this SMS. You find the ids under **Advanced -> Settings -> Callbacks**:
+Your account can have several callbacks, for example one for each of your systems (see [Verifying Webhook Delivery Callbacks](#11-verifying-webhook-delivery-callbacks)). Set `callbackId` to the id of the callback that receives the delivery statuses of this SMS. You find the ids under **Advanced -> Settings -> Callbacks**:
 
 ```php
 $response = $client->sendSms([
@@ -401,7 +401,68 @@ Invalid parameters that reach the server, such as a cursor issued for another `s
 
 ---
 
-### 8. Listing Messages (`GET /v1/messages`)
+### 8. Listing Sender IDs (`GET /v1/sender_ids`)
+
+List the sender IDs of your account, to find out what you can send as `fromLabel`. Every parameter is optional:
+
+| Parameter | Description |
+| --- | --- |
+| `sort` | `asc` (the default) returns the oldest sender IDs first, `desc` the newest first. Sender IDs are sorted by the time they were created. |
+| `limit` | The maximum number of sender IDs in a page, from `1` to `100`. The server's default is `25`. |
+| `usable` | `true` returns only the sender IDs that you can send an SMS from, which are active and confirmed. `false` returns only the others. Omit it for all of them. |
+| `cursor` | The next cursor of the previous page. Omit it for the first page. |
+
+The SDK validates the parameters before it sends the request. `limit` is an integer and `usable` a boolean.
+
+#### Iterating Over All Sender IDs
+
+`iterateSenderIds()` fetches the pages one at a time, as you consume them, and yields each sender ID as a `SenderId`:
+
+```php
+foreach ($client->iterateSenderIds(['usable' => true]) as $senderId) {
+    echo $senderId->getLabel() . PHP_EOL; // send it as fromLabel
+}
+```
+
+#### Fetching One Page at a Time
+
+`listSenderIds()` returns one page as a `SenderIdsResponse`. To get the next page, send the same query again with the page's next cursor:
+
+```php
+use Rayo\SmsSdk\Models\SenderIdsQuery;
+
+$query = new SenderIdsQuery(sort: SenderIdsQuery::SORT_DESC, limit: 100);
+
+do {
+    $page = $client->listSenderIds($query);
+
+    foreach ($page->getSenderIds() as $senderId) {
+        echo $senderId->getLabel() . ': ' . ($senderId->isUsable() ? 'usable' : 'not usable') . PHP_EOL;
+    }
+
+    if ($page->getNextCursor() !== null) {
+        $query = $query->withCursor($page->getNextCursor()); // keeps the same sort, limit and usable
+    }
+} while ($page->getNextCursor() !== null);
+```
+
+Each page also exposes `getRequestId()`, `getTimeZone()` (the IANA time zone of your account, used for the `...InUserTimeZone` timestamps), `getLimit()`, `getSort()` and `hasMore()`. Treat the cursor as opaque.
+
+Each `SenderId` has:
+
+- `getId()`: the unique identifier of the sender ID. `fromLabel` takes the label, not this.
+- `getLabel()`: what the recipients see as the sender. Send it as `fromLabel`.
+- `getType()`: `mobile_number` (`SenderId::TYPE_MOBILE_NUMBER`) when the label has only digits, optionally after a `+`; otherwise `text` (`SenderId::TYPE_TEXT`).
+- `isUsable()`: whether you can send an SMS from it, because it is active and confirmed.
+- `isActive()`: `false` when it has been deactivated in the web application.
+- `getConfirmationState()`: `confirmed`, `pending_confirmation` or `expired` (`SenderId::CONFIRMATION_STATE_*`). A mobile number waits for its confirmation with the code that is sent to it, and expires when the code is not used in time. A text needs no confirmation.
+- `getCreatedAtUtc()` and `getCreatedAtInUserTimeZone()`.
+
+Invalid parameters that reach the server, such as a cursor issued for another `sort`, throw a `RayoException` with HTTP status `422`.
+
+---
+
+### 9. Listing Messages (`GET /v1/messages`)
 
 List the SMS messages your account has sent, with their delivery status. Every parameter is optional, and the filters combine: a message is returned only when it matches every filter you set.
 
@@ -496,7 +557,7 @@ Invalid parameters that reach the server, such as a `smsServerRequestId` that is
 
 ---
 
-### 9. Checking SMS Delivery Status (`GET /v1/check_status`)
+### 10. Checking SMS Delivery Status (`GET /v1/check_status`)
 
 Query the delivery status of all outgoing messages belonging to an SMS request by **either** `smsServerRequestId` **or** `clientRequestId`. The SDK rejects a call that passes both, though the API accepts it and then ignores `smsServerRequestId`.
 
@@ -543,7 +604,7 @@ foreach ($deliveries as $item) {
 
 ---
 
-### 10. Verifying Webhook Delivery Callbacks
+### 11. Verifying Webhook Delivery Callbacks
 
 Add a callback with the URL of your endpoint under **Advanced -> Settings -> Callbacks**. When an SMS is sent with `callbackWhenProcessedFlag` set to `true`, the server sends every delivery status update to it as a signed `POST` request with a JSON body.
 

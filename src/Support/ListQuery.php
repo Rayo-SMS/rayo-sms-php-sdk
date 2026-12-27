@@ -9,8 +9,8 @@ use DateTimeInterface;
 use Rayo\SmsSdk\Exceptions\RayoException;
 
 /**
- * Validation of the parameters that the list endpoints share: the sort, the date-time window
- * (dateFrom included, dateTo excluded) and the opaque pagination cursor.
+ * Validation of the parameters that the list endpoints share: the sort, the size of the page, the
+ * date-time window (dateFrom included, dateTo excluded) and the opaque pagination cursor.
  *
  * @internal
  */
@@ -18,6 +18,8 @@ final class ListQuery
 {
     public const SORT_ASC = 'asc';
     public const SORT_DESC = 'desc';
+    public const MIN_LIMIT = 1;
+    public const MAX_LIMIT = 100;
 
     private function __construct()
     {
@@ -38,6 +40,22 @@ final class ListQuery
         }
 
         return $trimmed;
+    }
+
+    /**
+     * @throws RayoException
+     */
+    public static function normalizeLimit(?int $limit): ?int
+    {
+        if ($limit !== null && ($limit < self::MIN_LIMIT || $limit > self::MAX_LIMIT)) {
+            throw new RayoException(sprintf(
+                "The 'limit' field must be from %d to %d.",
+                self::MIN_LIMIT,
+                self::MAX_LIMIT
+            ));
+        }
+
+        return $limit;
     }
 
     /**
