@@ -79,6 +79,8 @@ The `composer:2` tag pins only the Composer version: the PHP inside it is whatev
 │   │   ├── Message.php                    # GET /v1/messages message (item) model
 │   │   ├── MessagesQuery.php              # GET /v1/messages query parameters model
 │   │   ├── MessagesResponse.php           # GET /v1/messages page response model
+│   │   ├── PreviewSmsRequest.php          # POST /v1/preview_sms request payload model
+│   │   ├── PreviewSmsResponse.php         # POST /v1/preview_sms response model
 │   │   ├── SmsDeliveryStatusItem.php      # GET /v1/check_status item model
 │   │   ├── ScheduleStateChangeResponse.php # PUT /v1/sms_request_schedules/{id}/disable|enable response model
 │   │   ├── SmsCreditSale.php              # GET /v1/sms_credit_sales order (item) model
@@ -89,7 +91,8 @@ The `composer:2` tag pins only the Composer version: the PHP inside it is whatev
 │   │   └── SmsResponse.php                # POST /v1/send_sms response model
 │   ├── Support/
 │   │   ├── ListQuery.php                  # Internal list query parameter helpers
-│   │   └── Rfc3339.php                    # Internal RFC 3339 date-time helpers
+│   │   ├── Rfc3339.php                    # Internal RFC 3339 date-time helpers
+│   │   └── SmsBody.php                    # Internal validation of the text of an SMS
 │   └── Webhooks/
 │       └── WebhookSignatureVerifier.php   # HMAC-SHA256 webhook signature verifier
 └── tests/

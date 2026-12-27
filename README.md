@@ -1,6 +1,6 @@
 # Rayo SMS PHP SDK
 
-Official PHP SDK for the Rayo SMS Gateway API. Easily integrate Web-to-SMS functionality, schedule one-off or recurring SMS deliveries, disable, enable, or delete schedules, fetch account credit balances, list credit orders, list sent messages, track delivery statuses, and verify webhook callbacks in your PHP applications.
+Official PHP SDK for the Rayo SMS Gateway API. Easily integrate Web-to-SMS functionality, schedule one-off or recurring SMS deliveries, disable, enable, or delete schedules, preview the parts and the cost of an SMS, fetch account credit balances, list credit orders, list sent messages, track delivery statuses, and verify webhook callbacks in your PHP applications.
 
 ## Requirements
 
@@ -44,7 +44,10 @@ try {
 
     echo 'SMS Sent! Server Request ID: ' . $response->getSmsServerRequestId() . PHP_EOL;
 } catch (RayoException $e) {
-    echo 'Error (' . $e->getStatusCode() . '): ' . $e->getMessage() . PHP_EOL;
+    // getErrorMessage() is null when the API gave no error, e.g. for a network error or a field that the SDK rejects.
+    // Don't log getMessage() for every error: it can contain mobile numbers (see Error Handling).
+    $status = $e->getStatusCode() ?? 'no HTTP status';
+    echo 'Error (' . $status . '): ' . ($e->getErrorMessage() ?? $e->getMessage()) . PHP_EOL;
 }
 ```
 
@@ -70,7 +73,8 @@ The API refuses the whole request, and sends no SMS to anyone, when:
 
 - `fromLabel` is not one of your sender IDs, or is one that is not active or not confirmed;
 - any of the names in `toGroup` is not one of your groups;
-- neither `toMobileNumber` nor `toGroup` has a recipient, for example because they have only separators.
+- neither `toMobileNumber` nor `toGroup` has a recipient, for example because they have only separators;
+- there is no `toGroup`, and none of the numbers in `toMobileNumber` is valid (see [Invalid Mobile Numbers](#invalid-mobile-numbers)).
 
 `sendSms()` then throws a `RayoException` with HTTP status `422`, and `getResultDescription()` returns the reason. The SDK itself rejects a missing or blank `fromLabel` or `smsBody`, an `smsBody` of more than 1000 characters, and a request with both `toMobileNumber` and `toGroup` missing or blank, before any request is sent. A group that has no contacts is accepted, although nothing is sent to it.
 
@@ -114,9 +118,23 @@ $request = new SmsRequest(
 $response = $client->sendSms($request);
 ```
 
+#### Invalid Mobile Numbers
+
+The API can't send to a mobile number:
+
+- that starts with `+` or `00` and doesn't have the country code of a country that it supports;
+- or that is too short or too long, counting its country code. The API adds the country code of your account to a number that doesn't have one.
+
+A number like that doesn't stop the others:
+
+- When at least one other number is valid, or there is a `toGroup`, `sendSms()` returns a successful response. The API sends to the valid numbers, and records each other one as a message with the status `failure` (`DeliveryStatus::FAILURE`), which costs no credits. A schedule does the same every time it runs.
+- When no number is valid and there is no `toGroup`, `sendSms()` throws a `RayoException` with HTTP status `422`, and nothing is sent or scheduled. `getResultDescription()` returns the numbers and the reasons.
+
+You find these failures with [`listMessages()`](#8-listing-messages-get-v1messages), [`checkStatus()`](#9-checking-sms-delivery-status-get-v1check_status) and the [delivery status callback](#10-verifying-webhook-delivery-callbacks). Their `getMobileNumber()` returns the number as you gave it, without spaces and punctuation, so it can start with `+` or `00`. In the messages and the callback, `getErrorDescription()` returns the reason.
+
 #### Choosing the Callback That Receives the Delivery Statuses
 
-Your account can have several callbacks, for example one for each of your systems (see [Verifying Webhook Delivery Callbacks](#9-verifying-webhook-delivery-callbacks)). Set `callbackId` to the id of the callback that receives the delivery statuses of this SMS. You find the ids under **Advanced -> Settings -> Callbacks**:
+Your account can have several callbacks, for example one for each of your systems (see [Verifying Webhook Delivery Callbacks](#10-verifying-webhook-delivery-callbacks)). Set `callbackId` to the id of the callback that receives the delivery statuses of this SMS. You find the ids under **Advanced -> Settings -> Callbacks**:
 
 ```php
 $response = $client->sendSms([
@@ -243,7 +261,60 @@ Both methods return a `ScheduleStateChangeResponse` with `getSmsRequestScheduleS
 
 ---
 
-### 5. Checking Account Balance (`GET /v1/balance_in_credits`)
+### 5. Previewing the Cost of an SMS (`POST /v1/preview_sms`)
+
+Find out how many parts an SMS needs, and how many credits it costs for one recipient, before you send it. Nothing is sent or stored, and no credits are used:
+
+```php
+$preview = $client->previewSms([
+    'smsBody'        => 'Your order has shipped.',
+    'toMobileNumber' => '306912345678', // optional
+]);
+
+echo 'Parts: ' . $preview->getParts() . PHP_EOL;
+echo 'Credits: ' . $preview->getCredits() . PHP_EOL;
+```
+
+You can also pass a `PreviewSmsRequest`:
+
+```php
+use Rayo\SmsSdk\Models\PreviewSmsRequest;
+
+$preview = $client->previewSms(new PreviewSmsRequest('Your order has shipped.', '306912345678'));
+```
+
+`toMobileNumber` is a string with one mobile number, whose country sets the price. Without it, or with `null`, the price is the one for the country of your account. A number without the country code of a country that the API supports is taken for one of the country of your account, unless it starts with `+` or `00`.
+
+`previewSms()` returns a `PreviewSmsResponse`:
+
+| Method | Description |
+| --- | --- |
+| `getRequestId()` | Unique identifier of your request. |
+| `getDestinationCountry()` | The country that the price is for, as an ISO 3166-1 alpha-2 code. |
+| `getEncoding()` | `gsm` or `unicode` (`PreviewSmsResponse::ENCODING_GSM` and `ENCODING_UNICODE`). |
+| `getCharacters()` | The characters that count towards the parts. |
+| `getParts()` | The number of parts that the SMS needs. |
+| `getCreditsPerPart()` | The credits that one part costs in this country. |
+| `getCredits()` | The credits that the SMS costs for one recipient. |
+
+The encoding sets how many characters fit in a part:
+
+| Encoding | When | One part | More parts |
+| --- | --- | --- | --- |
+| `gsm` | Every character is in the GSM alphabet or can be converted to it, as Greek letters can. | Up to 160 characters | 153 characters each |
+| `unicode` | Any other character, such as an emoji, makes the whole SMS Unicode. | Up to 70 characters | 67 characters each |
+
+- In `gsm`, each of the characters `^ { } \ [ ~ ] | €` counts as 2. In `unicode`, most emojis count as 2 or more.
+- The API doesn't change the characters of an SMS of up to 70 characters. In a longer one, Greek letters lose their accents, the quotes `«` and `»` are removed, and a few other characters are replaced with similar ones, so that it needs fewer parts. `getCharacters()` counts the text after these changes.
+- In a `gsm` SMS, small Greek letters arrive as capitals, because the GSM alphabet has only capital ones.
+
+The cost is the one that you are charged when you send the same text, as long as prices don't change in the meantime. In the rare case that the mobile network operators count the parts differently, you are charged for the parts that were actually used.
+
+The SDK rejects a missing or blank `smsBody`, one of more than 1000 characters, an empty `toMobileNumber` and any other field, such as `toGroup`, before any request is sent. The API answers with a `422`, and `previewSms()` throws a `RayoException`, when `toMobileNumber` is not one valid mobile number, or starts with `+` or `00` and has the country code of a country that the API doesn't support.
+
+---
+
+### 6. Checking Account Balance (`GET /v1/balance_in_credits`)
 
 Retrieve your remaining balance in credits:
 
@@ -256,7 +327,7 @@ echo 'Remaining Credits: ' . $balance->getCredits() . PHP_EOL;
 
 ---
 
-### 6. Listing Credit Orders (`GET /v1/sms_credit_sales`)
+### 7. Listing Credit Orders (`GET /v1/sms_credit_sales`)
 
 List the credit orders (SMS credit sales) of your account. Every parameter is optional:
 
@@ -330,7 +401,7 @@ Invalid parameters that reach the server, such as a cursor issued for another `s
 
 ---
 
-### 7. Listing Messages (`GET /v1/messages`)
+### 8. Listing Messages (`GET /v1/messages`)
 
 List the SMS messages your account has sent, with their delivery status. Every parameter is optional, and the filters combine: a message is returned only when it matches every filter you set.
 
@@ -425,7 +496,7 @@ Invalid parameters that reach the server, such as a `smsServerRequestId` that is
 
 ---
 
-### 8. Checking SMS Delivery Status (`GET /v1/check_status`)
+### 9. Checking SMS Delivery Status (`GET /v1/check_status`)
 
 Query the delivery status of all outgoing messages belonging to an SMS request by **either** `smsServerRequestId` **or** `clientRequestId`. The SDK rejects a call that passes both, though the API accepts it and then ignores `smsServerRequestId`.
 
@@ -454,7 +525,7 @@ foreach ($deliveries as $item) {
 
 - A `clientRequestId` doesn't have to be unique. If you sent more than one SMS request with it (e.g. a resend, or each run of a recurring schedule), you get back the messages of all of them; tell them apart by `getSmsServerRequestId()`.
 - `getClientRequestId()` returns `null` for a request sent without a `clientRequestId`.
-- A `RayoException` with status `404` doesn't always mean the id is wrong. It also comes back while the request is still being processed or while it is scheduled for later; try again later. It stays `404` for good when the request produced no messages, e.g. a duplicate of a message you sent recently, an invalid number, or a group with no valid contacts.
+- A `RayoException` with status `404` doesn't always mean the id is wrong. It also comes back while the request is still being processed or while it is scheduled for later; try again later. It stays `404` for good when the request produced no messages, e.g. a duplicate of a message you sent recently, or a group with no contacts.
 
 #### Possible Delivery Status Values (`Rayo\SmsSdk\Models\DeliveryStatus`)
 
@@ -463,7 +534,7 @@ foreach ($deliveries as $item) {
 | `DeliveryStatus::NEW` | `new` | Initial status |
 | `DeliveryStatus::TEMP_LOCKED` | `temp_locked` | Internal processing status |
 | `DeliveryStatus::PROCESSING_ERROR` | `processing_error` | Failed to process the request; will not retry |
-| `DeliveryStatus::FAILURE` | `failure` | Retried multiple times and failed |
+| `DeliveryStatus::FAILURE` | `failure` | Retried multiple times and failed, or never tried, because the mobile number is [not valid or its country is not supported](#invalid-mobile-numbers) |
 | `DeliveryStatus::SENT` | `sent` | Message left the network |
 | `DeliveryStatus::ERROR` | `error` | Temporary error; will retry |
 | `DeliveryStatus::DELIVERED` | `delivered` | Delivered to the handset |
@@ -472,7 +543,7 @@ foreach ($deliveries as $item) {
 
 ---
 
-### 9. Verifying Webhook Delivery Callbacks
+### 10. Verifying Webhook Delivery Callbacks
 
 Add a callback with the URL of your endpoint under **Advanced -> Settings -> Callbacks**. When an SMS is sent with `callbackWhenProcessedFlag` set to `true`, the server sends every delivery status update to it as a signed `POST` request with a JSON body.
 
@@ -558,6 +629,10 @@ try {
     $errorPayload      = $e->getErrorPayload();      // Full decoded JSON array (if any)
 }
 ```
+
+**Mobile numbers in errors:** take care with what you log or send to an error tracker. When `sendSms()` is refused because no mobile number is valid, the API names up to 10 of the numbers in its description of the error. So `getMessage()`, `getResultDescription()`, `getErrorPayload()` and `getRawResponseBody()` can contain mobile numbers of your recipients. Log `getStatusCode()` and `getErrorMessage()` instead.
+
+`getErrorMessage()` is `null` when the API gave no error: for a network error, a response without a JSON error, or a request that the SDK itself rejects. For `sendSms()`, you can then use `getMessage()`, as the [Quick Start](#quick-start) does. For `listMessages()` and `iterateMessages()` with a `mobileNumber` filter, don't log it: the message of a network error, also in `getPrevious()`, contains the URL of the request, with the number.
 
 Decide what to do from the HTTP status, not from the message:
 

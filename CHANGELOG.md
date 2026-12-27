@@ -8,6 +8,33 @@ reads; `composer.json` carries no `version` field.
 
 ## [Unreleased]
 
+### Added
+
+- Preview how many parts an SMS needs, and how many credits it costs for one recipient, before you send it, with
+  `Client::previewSms()` (`POST /v1/preview_sms`). It takes a `PreviewSmsRequest`, or an array with the `smsBody` and,
+  optionally, one `toMobileNumber`, whose country sets the price. It returns a `PreviewSmsResponse` with the
+  destination country, the encoding, the characters, the parts, the credits per part and the credits. Nothing is sent
+  or stored, and no credits are used.
+
+### Changed
+
+- The API now checks the mobile numbers of `toMobileNumber`. It can't send to a number that starts with `+` or `00`
+  and doesn't have the country code of a country that it supports, or to one that is too short or too long. Until now,
+  it added the country code of your account to the first, so the SMS went to a wrong number, and it ignored the second.
+  This is a change of the API, so it applies to every version of the SDK. The README and the docblocks now describe it.
+  - `Client::sendSms()`, with or without a `schedule`, throws a `RayoException` with status `422` when there is no
+    `toGroup` and none of the numbers is valid, where it used to return a successful response. Nothing is sent or
+    scheduled, and `RayoException::getResultDescription()` returns the numbers and the reasons.
+  - **Check what you log:** for such a `422`, `getMessage()`, `getResultDescription()`, `getErrorPayload()` and
+    `getRawResponseBody()` of `RayoException` can contain mobile numbers of your recipients. Log `getStatusCode()` and
+    `getErrorMessage()` instead. The Quick Start example of the README, which printed `getMessage()`, now does this.
+  - When at least one number is valid, or there is a `toGroup`, `Client::sendSms()` returns a successful response, as
+    before. The API sends to the valid numbers, and records each other one as a message with the status `failure`, which
+    costs no credits. So `DeliveryStatus::FAILURE` no longer means only that the API tried to send the message and
+    failed.
+  - For such a failure, `getMobileNumber()` of `Message`, `SmsDeliveryStatusItem` and `CallbackPayload` returns the
+    number as you gave it, without spaces and punctuation, so it can start with `+` or `00`.
+
 ## [2.1.1] - 2026-12-25
 
 ### Changed

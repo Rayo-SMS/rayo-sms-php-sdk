@@ -6,10 +6,11 @@ namespace Rayo\SmsSdk\Models;
 
 use JsonSerializable;
 use Rayo\SmsSdk\Exceptions\RayoException;
+use Rayo\SmsSdk\Support\SmsBody;
 
 class SmsRequest implements JsonSerializable
 {
-    public const MAXIMUM_SMS_LENGTH = 1000;
+    public const MAXIMUM_SMS_LENGTH = SmsBody::MAXIMUM_LENGTH;
 
     private string $fromLabel;
     private string $smsBody;
@@ -91,20 +92,7 @@ class SmsRequest implements JsonSerializable
             throw new RayoException("The 'fromLabel' field is required.");
         }
 
-        if (trim($this->smsBody) === '') {
-            throw new RayoException("The 'smsBody' field is required.");
-        }
-
-        $bodyLength = function_exists('mb_strlen')
-            ? mb_strlen($this->smsBody, 'UTF-8')
-            : strlen($this->smsBody);
-
-        if ($bodyLength > self::MAXIMUM_SMS_LENGTH) {
-            throw new RayoException(sprintf(
-                "The 'smsBody' field cannot exceed %d characters.",
-                self::MAXIMUM_SMS_LENGTH
-            ));
-        }
+        SmsBody::assertValid($this->smsBody);
 
         $hasMobile = $this->toMobileNumber !== null && trim($this->toMobileNumber) !== '';
         $hasGroup = $this->toGroup !== null && trim($this->toGroup) !== '';

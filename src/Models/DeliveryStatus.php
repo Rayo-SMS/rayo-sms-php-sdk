@@ -9,6 +9,10 @@ final class DeliveryStatus
     public const NEW = 'new';
     public const TEMP_LOCKED = 'temp_locked';
     public const PROCESSING_ERROR = 'processing_error';
+    /**
+     * The API tried to send the message multiple times and failed, or it never tried, because the mobile number is not
+     * valid or its country is not supported.
+     */
     public const FAILURE = 'failure';
     public const SENT = 'sent';
     public const ERROR = 'error';
