@@ -15,6 +15,8 @@ use Rayo\SmsSdk\Models\DeleteScheduleResponse;
 use Rayo\SmsSdk\Models\Message;
 use Rayo\SmsSdk\Models\MessagesQuery;
 use Rayo\SmsSdk\Models\MessagesResponse;
+use Rayo\SmsSdk\Models\PreviewSmsRequest;
+use Rayo\SmsSdk\Models\PreviewSmsResponse;
 use Rayo\SmsSdk\Models\ScheduleStateChangeResponse;
 use Rayo\SmsSdk\Models\SmsCreditSale;
 use Rayo\SmsSdk\Models\SmsCreditSalesQuery;
@@ -134,6 +136,37 @@ class Client
         ]);
 
         return SmsResponse::fromArray($data);
+    }
+
+    /**
+     * Preview how many parts an SMS needs and how many credits it costs for one recipient (`POST /v1/preview_sms`).
+     *
+     * Nothing is sent or stored, and no credits are used. The price is the one of the country of `toMobileNumber` or,
+     * without it, of the country of your account.
+     *
+     * A RayoException with status `422` means that `toMobileNumber` is not one valid mobile number, or that it starts
+     * with `+` or `00` and has the country code of a country that the API doesn't support.
+     *
+     * @param PreviewSmsRequest|array<string, mixed> $payload PreviewSmsRequest model or associative array with keys:
+     *                                                        smsBody, toMobileNumber (optional)
+     * @return PreviewSmsResponse
+     * @throws RayoException
+     */
+    public function previewSms($payload): PreviewSmsResponse
+    {
+        if ($payload instanceof PreviewSmsRequest) {
+            $previewRequest = $payload;
+        } elseif (is_array($payload)) {
+            $previewRequest = PreviewSmsRequest::fromArray($payload);
+        } else {
+            throw new RayoException('Payload must be an instance of PreviewSmsRequest or an associative array.');
+        }
+
+        $data = $this->request('POST', 'preview_sms', [
+            'json' => $previewRequest->toArray(),
+        ]);
+
+        return PreviewSmsResponse::fromArray($data);
     }
 
     /**

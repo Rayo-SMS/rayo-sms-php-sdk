@@ -1,6 +1,6 @@
 # Rayo SMS PHP SDK
 
-Official PHP SDK for the Rayo SMS Gateway API. Easily integrate Web-to-SMS functionality, schedule one-off or recurring SMS deliveries, disable, enable, or delete schedules, fetch account credit balances, list credit orders, list sent messages, track delivery statuses, and verify webhook callbacks in your PHP applications.
+Official PHP SDK for the Rayo SMS Gateway API. Easily integrate Web-to-SMS functionality, schedule one-off or recurring SMS deliveries, disable, enable, or delete schedules, preview the parts and the cost of an SMS, fetch account credit balances, list credit orders, list sent messages, track delivery statuses, and verify webhook callbacks in your PHP applications.
 
 ## Requirements
 
@@ -116,7 +116,7 @@ $response = $client->sendSms($request);
 
 #### Choosing the Callback That Receives the Delivery Statuses
 
-Your account can have several callbacks, for example one for each of your systems (see [Verifying Webhook Delivery Callbacks](#9-verifying-webhook-delivery-callbacks)). Set `callbackId` to the id of the callback that receives the delivery statuses of this SMS. You find the ids under **Advanced -> Settings -> Callbacks**:
+Your account can have several callbacks, for example one for each of your systems (see [Verifying Webhook Delivery Callbacks](#10-verifying-webhook-delivery-callbacks)). Set `callbackId` to the id of the callback that receives the delivery statuses of this SMS. You find the ids under **Advanced -> Settings -> Callbacks**:
 
 ```php
 $response = $client->sendSms([
@@ -243,7 +243,60 @@ Both methods return a `ScheduleStateChangeResponse` with `getSmsRequestScheduleS
 
 ---
 
-### 5. Checking Account Balance (`GET /v1/balance_in_credits`)
+### 5. Previewing the Cost of an SMS (`POST /v1/preview_sms`)
+
+Find out how many parts an SMS needs, and how many credits it costs for one recipient, before you send it. Nothing is sent or stored, and no credits are used:
+
+```php
+$preview = $client->previewSms([
+    'smsBody'        => 'Your order has shipped.',
+    'toMobileNumber' => '306912345678', // optional
+]);
+
+echo 'Parts: ' . $preview->getParts() . PHP_EOL;
+echo 'Credits: ' . $preview->getCredits() . PHP_EOL;
+```
+
+You can also pass a `PreviewSmsRequest`:
+
+```php
+use Rayo\SmsSdk\Models\PreviewSmsRequest;
+
+$preview = $client->previewSms(new PreviewSmsRequest('Your order has shipped.', '306912345678'));
+```
+
+`toMobileNumber` is a string with one mobile number, whose country sets the price. Without it, or with `null`, the price is the one for the country of your account. A number without the country code of a country that the API supports is taken for one of the country of your account, unless it starts with `+` or `00`.
+
+`previewSms()` returns a `PreviewSmsResponse`:
+
+| Method | Description |
+| --- | --- |
+| `getRequestId()` | Unique identifier of your request. |
+| `getDestinationCountry()` | The country that the price is for, as an ISO 3166-1 alpha-2 code. |
+| `getEncoding()` | `gsm` or `unicode` (`PreviewSmsResponse::ENCODING_GSM` and `ENCODING_UNICODE`). |
+| `getCharacters()` | The characters that count towards the parts. |
+| `getParts()` | The number of parts that the SMS needs. |
+| `getCreditsPerPart()` | The credits that one part costs in this country. |
+| `getCredits()` | The credits that the SMS costs for one recipient. |
+
+The encoding sets how many characters fit in a part:
+
+| Encoding | When | One part | More parts |
+| --- | --- | --- | --- |
+| `gsm` | Every character is in the GSM alphabet or can be converted to it, as Greek letters can. | Up to 160 characters | 153 characters each |
+| `unicode` | Any other character, such as an emoji, makes the whole SMS Unicode. | Up to 70 characters | 67 characters each |
+
+- In `gsm`, each of the characters `^ { } \ [ ~ ] | €` counts as 2. In `unicode`, most emojis count as 2 or more.
+- The API doesn't change the characters of an SMS of up to 70 characters. In a longer one, Greek letters lose their accents, the quotes `«` and `»` are removed, and a few other characters are replaced with similar ones, so that it needs fewer parts. `getCharacters()` counts the text after these changes.
+- In a `gsm` SMS, small Greek letters arrive as capitals, because the GSM alphabet has only capital ones.
+
+The cost is the one that you are charged when you send the same text, as long as prices don't change in the meantime. In the rare case that the mobile network operators count the parts differently, you are charged for the parts that were actually used.
+
+The SDK rejects a missing or blank `smsBody`, one of more than 1000 characters, an empty `toMobileNumber` and any other field, such as `toGroup`, before any request is sent. The API answers with a `422`, and `previewSms()` throws a `RayoException`, when `toMobileNumber` is not one valid mobile number, or starts with `+` or `00` and has the country code of a country that the API doesn't support.
+
+---
+
+### 6. Checking Account Balance (`GET /v1/balance_in_credits`)
 
 Retrieve your remaining balance in credits:
 
@@ -256,7 +309,7 @@ echo 'Remaining Credits: ' . $balance->getCredits() . PHP_EOL;
 
 ---
 
-### 6. Listing Credit Orders (`GET /v1/sms_credit_sales`)
+### 7. Listing Credit Orders (`GET /v1/sms_credit_sales`)
 
 List the credit orders (SMS credit sales) of your account. Every parameter is optional:
 
@@ -330,7 +383,7 @@ Invalid parameters that reach the server, such as a cursor issued for another `s
 
 ---
 
-### 7. Listing Messages (`GET /v1/messages`)
+### 8. Listing Messages (`GET /v1/messages`)
 
 List the SMS messages your account has sent, with their delivery status. Every parameter is optional, and the filters combine: a message is returned only when it matches every filter you set.
 
@@ -425,7 +478,7 @@ Invalid parameters that reach the server, such as a `smsServerRequestId` that is
 
 ---
 
-### 8. Checking SMS Delivery Status (`GET /v1/check_status`)
+### 9. Checking SMS Delivery Status (`GET /v1/check_status`)
 
 Query the delivery status of all outgoing messages belonging to an SMS request by **either** `smsServerRequestId` **or** `clientRequestId`. The SDK rejects a call that passes both, though the API accepts it and then ignores `smsServerRequestId`.
 
@@ -472,7 +525,7 @@ foreach ($deliveries as $item) {
 
 ---
 
-### 9. Verifying Webhook Delivery Callbacks
+### 10. Verifying Webhook Delivery Callbacks
 
 Add a callback with the URL of your endpoint under **Advanced -> Settings -> Callbacks**. When an SMS is sent with `callbackWhenProcessedFlag` set to `true`, the server sends every delivery status update to it as a signed `POST` request with a JSON body.
 

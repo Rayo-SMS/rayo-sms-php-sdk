@@ -19,6 +19,8 @@ use Rayo\SmsSdk\Models\DeliveryStatus;
 use Rayo\SmsSdk\Models\Message;
 use Rayo\SmsSdk\Models\MessagesQuery;
 use Rayo\SmsSdk\Models\MessagesResponse;
+use Rayo\SmsSdk\Models\PreviewSmsRequest;
+use Rayo\SmsSdk\Models\PreviewSmsResponse;
 use Rayo\SmsSdk\Models\ScheduleStateChangeResponse;
 use Rayo\SmsSdk\Models\SmsCreditSale;
 use Rayo\SmsSdk\Models\SmsCreditSalesQuery;
@@ -407,6 +409,123 @@ class ClientTest extends TestCase
             'timezone' => 'Europe/Athens',
             'endsAt' => '2027-03-01T09:30:00+02:00',
         ], $sentBody['schedule']);
+    }
+
+    public function testPreviewSms(): void
+    {
+        $history = [];
+        $responsePayload = [
+            'requestId'          => '7d6939ec-7213-4bf9-9b41-2902b54cfa71',
+            'destinationCountry' => 'GR',
+            'encoding'           => 'unicode',
+            'characters'         => 71,
+            'parts'              => 2,
+            'creditsPerPart'     => 1.5,
+            'credits'            => 3.0,
+        ];
+
+        $client = $this->createMockClient([
+            new Response(200, ['Content-Type' => 'application/json'], (string) json_encode($responsePayload)),
+        ], $history);
+
+        $smsBody = str_repeat('a', 69) . '😀';
+        $preview = $client->previewSms(['smsBody' => $smsBody, 'toMobileNumber' => '306900000001']);
+
+        $this->assertInstanceOf(PreviewSmsResponse::class, $preview);
+        $this->assertSame('7d6939ec-7213-4bf9-9b41-2902b54cfa71', $preview->getRequestId());
+        $this->assertSame('GR', $preview->getDestinationCountry());
+        $this->assertSame(PreviewSmsResponse::ENCODING_UNICODE, $preview->getEncoding());
+        $this->assertSame(71, $preview->getCharacters());
+        $this->assertSame(2, $preview->getParts());
+        $this->assertSame(1.5, $preview->getCreditsPerPart());
+        $this->assertSame(3.0, $preview->getCredits());
+
+        $this->assertCount(1, $history);
+        $request = $history[0]['request'];
+        $this->assertSame('POST', $request->getMethod());
+        $this->assertSame('https://api.example.invalid/v1/preview_sms', (string) $request->getUri());
+        $this->assertSame('Bearer ' . self::TEST_API_KEY, $request->getHeaderLine('Authorization'));
+        $this->assertSame('application/json', $request->getHeaderLine('Content-Type'));
+        $this->assertSame(
+            ['smsBody' => $smsBody, 'toMobileNumber' => '306900000001'],
+            json_decode((string) $request->getBody(), true)
+        );
+    }
+
+    public function testPreviewSmsWithModelAndWithoutMobileNumber(): void
+    {
+        $history = [];
+        $client = $this->createMockClient([
+            new Response(200, ['Content-Type' => 'application/json'], (string) json_encode([
+                'requestId'          => 'req-1',
+                'destinationCountry' => 'GR',
+                'encoding'           => 'gsm',
+                'characters'         => 23,
+                'parts'              => 1,
+                'creditsPerPart'     => 1.0,
+                'credits'            => 1.0,
+            ])),
+        ], $history);
+
+        $preview = $client->previewSms(new PreviewSmsRequest('Your order has shipped.'));
+
+        $this->assertSame(PreviewSmsResponse::ENCODING_GSM, $preview->getEncoding());
+        $this->assertSame(1.0, $preview->getCredits());
+        // The API refuses unknown properties, so nothing else may be sent.
+        $this->assertSame(
+            ['smsBody' => 'Your order has shipped.'],
+            json_decode((string) $history[0]['request']->getBody(), true)
+        );
+    }
+
+    public function testPreviewSmsRejectsInvalidPayloadWithoutSendingRequest(): void
+    {
+        $history = [];
+        $client = $this->createMockClient([], $history);
+
+        try {
+            $client->previewSms(['smsBody' => 'Hello', 'toGroup' => 'Newsletter']);
+            $this->fail('Expected RayoException to be thrown.');
+        } catch (RayoException $e) {
+            $this->assertSame('Unexpected preview field: toGroup.', $e->getMessage());
+        }
+
+        $this->assertCount(0, $history);
+    }
+
+    public function testPreviewSmsRejectsPayloadOfAnotherType(): void
+    {
+        $client = $this->createMockClient([]);
+
+        $this->expectException(RayoException::class);
+        $this->expectExceptionMessage('Payload must be an instance of PreviewSmsRequest or an associative array.');
+
+        $client->previewSms('Hello');
+    }
+
+    public function testPreviewSmsError422WithUnsupportedCountry(): void
+    {
+        $error = 'To mobile number has the country code of a country that is not supported';
+        $client = $this->createMockClient([
+            new Response(422, ['Content-Type' => 'application/json'], (string) json_encode([
+                'result' => [
+                    'username'          => 'demo_user',
+                    'resultCode'        => '0',
+                    'resultDescription' => 'ERROR: ' . $error,
+                ],
+                'error' => $error,
+            ])),
+        ]);
+
+        try {
+            $client->previewSms(['smsBody' => 'Hello', 'toMobileNumber' => '+33639980001']);
+            $this->fail('Expected RayoException to be thrown.');
+        } catch (RayoException $e) {
+            $this->assertSame(422, $e->getStatusCode());
+            $this->assertSame($error, $e->getErrorMessage());
+            $this->assertSame('0', $e->getResultCode());
+            $this->assertSame('ERROR: ' . $error, $e->getResultDescription());
+        }
     }
 
     public function testGetBalance(): void

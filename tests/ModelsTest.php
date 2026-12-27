@@ -16,6 +16,8 @@ use Rayo\SmsSdk\Models\DeliveryStatus;
 use Rayo\SmsSdk\Models\Message;
 use Rayo\SmsSdk\Models\MessagesQuery;
 use Rayo\SmsSdk\Models\MessagesResponse;
+use Rayo\SmsSdk\Models\PreviewSmsRequest;
+use Rayo\SmsSdk\Models\PreviewSmsResponse;
 use Rayo\SmsSdk\Models\ScheduleStateChangeResponse;
 use Rayo\SmsSdk\Models\SmsCreditSale;
 use Rayo\SmsSdk\Models\SmsCreditSalesQuery;
@@ -291,6 +293,100 @@ class ModelsTest extends TestCase
             'toMobileNumber' => '306900000001',
             'scheduledAt' => '2026-12-13T11:34:29+02:00',
         ]);
+    }
+
+    public function testPreviewSmsRequestSerializesOnlyGivenFields(): void
+    {
+        $withNumber = PreviewSmsRequest::fromArray(['smsBody' => ' Hello ', 'toMobileNumber' => " +306900000001\n"]);
+        $this->assertSame(' Hello ', $withNumber->getSmsBody());
+        $this->assertSame('+306900000001', $withNumber->getToMobileNumber());
+        $this->assertSame(['smsBody' => ' Hello ', 'toMobileNumber' => '+306900000001'], $withNumber->toArray());
+        $this->assertSame($withNumber->toArray(), $withNumber->jsonSerialize());
+
+        foreach ([['smsBody' => 'Hello'], ['smsBody' => 'Hello', 'toMobileNumber' => null]] as $data) {
+            $withoutNumber = PreviewSmsRequest::fromArray($data);
+            $this->assertNull($withoutNumber->getToMobileNumber());
+            $this->assertSame(['smsBody' => 'Hello'], $withoutNumber->toArray());
+        }
+    }
+
+    public function testPreviewSmsRequestAcceptsMaximumLengthInCharacters(): void
+    {
+        $smsBody = str_repeat('ά', SmsRequest::MAXIMUM_SMS_LENGTH);
+
+        $this->assertSame($smsBody, (new PreviewSmsRequest($smsBody))->getSmsBody());
+    }
+
+    /**
+     * @return array<string, array{array<string, mixed>, string}>
+     */
+    public static function invalidPreviewSmsRequestProvider(): array
+    {
+        $emptyNumberError = "The 'toMobileNumber' field cannot be empty.";
+        $numberTypeError = "The 'toMobileNumber' field must be a string with one mobile number.";
+
+        return [
+            'no smsBody'               => [[], "The 'smsBody' field is required."],
+            'blank smsBody'            => [['smsBody' => '   '], "The 'smsBody' field is required."],
+            'smsBody too long'         => [
+                ['smsBody' => str_repeat('a', 1001)],
+                "The 'smsBody' field cannot exceed 1000 characters.",
+            ],
+            'empty toMobileNumber'     => [['smsBody' => 'Hello', 'toMobileNumber' => ''], $emptyNumberError],
+            'blank toMobileNumber'     => [['smsBody' => 'Hello', 'toMobileNumber' => '  '], $emptyNumberError],
+            'array toMobileNumber'     => [['smsBody' => 'Hello', 'toMobileNumber' => ['306900000001']], $numberTypeError],
+            'integer toMobileNumber'   => [['smsBody' => 'Hello', 'toMobileNumber' => 306900000001], $numberTypeError],
+            'field of a send'          => [['smsBody' => 'Hello', 'toGroup' => 'VIP'], 'Unexpected preview field: toGroup.'],
+            'fields of a send'         => [
+                ['smsBody' => 'Hello', 'fromLabel' => 'SENDER', 'toGroup' => 'VIP'],
+                'Unexpected preview fields: fromLabel, toGroup.',
+            ],
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $data
+     */
+    #[DataProvider('invalidPreviewSmsRequestProvider')]
+    public function testPreviewSmsRequestRejectsInvalidData(array $data, string $message): void
+    {
+        $this->expectException(RayoException::class);
+        $this->expectExceptionMessage($message);
+
+        PreviewSmsRequest::fromArray($data);
+    }
+
+    public function testPreviewSmsResponseKeepsRawDataAndIsImmutable(): void
+    {
+        $data = [
+            'requestId'          => 'req-1',
+            'destinationCountry' => 'GR',
+            'encoding'           => 'gsm',
+            'characters'         => 161,
+            'parts'              => 2,
+            'creditsPerPart'     => 1, // a whole number may come without decimals
+            'credits'            => 2,
+        ];
+        $preview = PreviewSmsResponse::fromArray($data);
+
+        $this->assertSame(1.0, $preview->getCreditsPerPart());
+        $this->assertSame(2.0, $preview->getCredits());
+        $this->assertSame($data, $preview->toArray());
+        $this->assertSame($data, $preview->jsonSerialize());
+        $this->assertSame(161, $preview['characters']);
+        $this->assertTrue(isset($preview['parts']));
+        $this->assertFalse(isset($preview['error']));
+
+        try {
+            $preview['parts'] = 1;
+            $this->fail('Expected RayoException to be thrown.');
+        } catch (RayoException $e) {
+            $this->assertSame('PreviewSmsResponse is immutable.', $e->getMessage());
+        }
+
+        $this->expectException(RayoException::class);
+        $this->expectExceptionMessage('PreviewSmsResponse is immutable.');
+        unset($preview['parts']);
     }
 
     public function testDeliveryStatusConstantsAndFinalCheck(): void

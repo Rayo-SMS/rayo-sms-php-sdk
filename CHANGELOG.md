@@ -8,6 +8,14 @@ reads; `composer.json` carries no `version` field.
 
 ## [Unreleased]
 
+### Added
+
+- Preview how many parts an SMS needs, and how many credits it costs for one recipient, before you send it, with
+  `Client::previewSms()` (`POST /v1/preview_sms`). It takes a `PreviewSmsRequest`, or an array with the `smsBody` and,
+  optionally, one `toMobileNumber`, whose country sets the price. It returns a `PreviewSmsResponse` with the
+  destination country, the encoding, the characters, the parts, the credits per part and the credits. Nothing is sent
+  or stored, and no credits are used.
+
 ## [2.1.1] - 2026-12-25
 
 ### Changed
