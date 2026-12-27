@@ -22,6 +22,9 @@ use Rayo\SmsSdk\Models\MessagesResponse;
 use Rayo\SmsSdk\Models\PreviewSmsRequest;
 use Rayo\SmsSdk\Models\PreviewSmsResponse;
 use Rayo\SmsSdk\Models\ScheduleStateChangeResponse;
+use Rayo\SmsSdk\Models\SenderId;
+use Rayo\SmsSdk\Models\SenderIdsQuery;
+use Rayo\SmsSdk\Models\SenderIdsResponse;
 use Rayo\SmsSdk\Models\SmsCreditSale;
 use Rayo\SmsSdk\Models\SmsCreditSalesQuery;
 use Rayo\SmsSdk\Models\SmsCreditSalesResponse;
@@ -1201,6 +1204,211 @@ class ClientTest extends TestCase
         $this->expectExceptionMessage("The 'sort' field must be 'asc' or 'desc'.");
 
         $client->iterateSmsCreditSales(['sort' => 'newest']);
+    }
+
+    /**
+     * @param array<int, array<string, mixed>> $senderIds
+     * @return array<string, mixed>
+     */
+    private static function senderIdsPage(array $senderIds, ?string $nextCursor, string $sort = 'asc', int $limit = 25): array
+    {
+        return [
+            'requestId'  => '7d6939ec-7213-4bf9-9b41-2902b54cfa71',
+            'timeZone'   => 'Europe/Athens',
+            'senderIds'  => $senderIds,
+            'pagination' => [
+                'limit'      => $limit,
+                'sort'       => $sort,
+                'hasMore'    => $nextCursor !== null,
+                'nextCursor' => $nextCursor,
+            ],
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private static function senderIdRow(string $id): array
+    {
+        return [
+            'id'                      => $id,
+            'label'                   => 'MYBRAND',
+            'type'                    => 'text',
+            'usable'                  => true,
+            'active'                  => true,
+            'confirmationState'       => 'confirmed',
+            'createdAtUtc'            => '2026-12-01T08:15:30Z',
+            'createdAtInUserTimeZone' => '2026-12-01T10:15:30+02:00',
+        ];
+    }
+
+    public function testListSenderIds(): void
+    {
+        $history = [];
+        $senderIdId = '01a230ac-54d0-7c3a-9b1e-5f0e8a3d2c71';
+        $client = $this->createMockClient([
+            new Response(200, ['Content-Type' => 'application/json'], (string) json_encode(
+                self::senderIdsPage([self::senderIdRow($senderIdId)], 'next-page-cursor', 'desc', 100)
+            )),
+        ], $history);
+
+        $page = $client->listSenderIds(['sort' => 'desc', 'limit' => 100, 'usable' => true]);
+
+        $this->assertInstanceOf(SenderIdsResponse::class, $page);
+        $this->assertSame('7d6939ec-7213-4bf9-9b41-2902b54cfa71', $page->getRequestId());
+        $this->assertSame('Europe/Athens', $page->getTimeZone());
+        $this->assertSame(100, $page->getLimit());
+        $this->assertSame('desc', $page->getSort());
+        $this->assertTrue($page->hasMore());
+        $this->assertSame('next-page-cursor', $page->getNextCursor());
+        $this->assertCount(1, $page->getSenderIds());
+        $this->assertSame($senderIdId, $page->getSenderIds()[0]->getId());
+        $this->assertSame('MYBRAND', $page->getSenderIds()[0]->getLabel());
+        $this->assertSame($senderIdId, $page['senderIds'][0]['id']);
+
+        $request = $history[0]['request'];
+        $this->assertSame('GET', $request->getMethod());
+        $this->assertSame('/v1/sender_ids', $request->getUri()->getPath());
+        $this->assertSame('sort=desc&limit=100&usable=true', $request->getUri()->getQuery());
+        $this->assertSame('Bearer ' . self::TEST_API_KEY, $request->getHeaderLine('Authorization'));
+        $this->assertSame('application/json', $request->getHeaderLine('Accept'));
+    }
+
+    public function testListSenderIdsWithoutQuerySendsNoParameters(): void
+    {
+        $history = [];
+        $client = $this->createMockClient([
+            new Response(200, ['Content-Type' => 'application/json'], (string) json_encode(self::senderIdsPage([], null))),
+        ], $history);
+
+        $page = $client->listSenderIds();
+
+        $this->assertSame([], $page->getSenderIds());
+        $this->assertFalse($page->hasMore());
+        $this->assertNull($page->getNextCursor());
+        $this->assertSame('https://api.example.invalid/v1/sender_ids', (string) $history[0]['request']->getUri());
+    }
+
+    public function testListSenderIdsAcceptsQueryModel(): void
+    {
+        $history = [];
+        $client = $this->createMockClient([
+            new Response(200, ['Content-Type' => 'application/json'], (string) json_encode(self::senderIdsPage([], null))),
+        ], $history);
+
+        $client->listSenderIds(new SenderIdsQuery(usable: false, cursor: 'abc-cursor'));
+
+        $this->assertSame('usable=false&cursor=abc-cursor', $history[0]['request']->getUri()->getQuery());
+    }
+
+    public function testListSenderIdsRejectsInvalidQueryWithoutSendingRequest(): void
+    {
+        $history = [];
+        $client = $this->createMockClient([], $history);
+
+        try {
+            $client->listSenderIds(['usable' => 'yes']);
+            $this->fail('Expected RayoException to be thrown.');
+        } catch (RayoException $e) {
+            $this->assertSame("The 'usable' field must be a boolean.", $e->getMessage());
+        }
+
+        $this->assertSame([], $history);
+    }
+
+    public function testListSenderIdsRejectsNonArrayQuery(): void
+    {
+        $client = $this->createMockClient([]);
+
+        $this->expectException(RayoException::class);
+        $this->expectExceptionMessage('Query must be an instance of SenderIdsQuery or an associative array.');
+
+        $client->listSenderIds('usable=true');
+    }
+
+    public function testListSenderIdsError422(): void
+    {
+        $error = 'cursor was issued for sort=asc; send the same sort with it';
+        $client = $this->createMockClient([
+            new Response(422, ['Content-Type' => 'application/json'], (string) json_encode([
+                'result' => [
+                    'username'          => 'demo_user',
+                    'resultCode'        => '0',
+                    'resultDescription' => 'ERROR: ' . $error,
+                ],
+                'error' => $error,
+            ])),
+        ]);
+
+        try {
+            $client->listSenderIds(['sort' => 'desc', 'cursor' => 'asc-cursor']);
+            $this->fail('Expected RayoException to be thrown.');
+        } catch (RayoException $e) {
+            $this->assertSame(422, $e->getStatusCode());
+            $this->assertSame($error, $e->getErrorMessage());
+            $this->assertSame('0', $e->getResultCode());
+            $this->assertSame('ERROR: ' . $error, $e->getResultDescription());
+        }
+    }
+
+    public function testIterateSenderIdsFollowsCursorsWithSameQuery(): void
+    {
+        $history = [];
+        $client = $this->createMockClient([
+            new Response(200, ['Content-Type' => 'application/json'], (string) json_encode(self::senderIdsPage(
+                [self::senderIdRow('00000000-0000-0000-0000-000000000001'), self::senderIdRow('00000000-0000-0000-0000-000000000002')],
+                'cursor-page-2',
+                'desc',
+                2
+            ))),
+            new Response(200, ['Content-Type' => 'application/json'], (string) json_encode(self::senderIdsPage(
+                [self::senderIdRow('00000000-0000-0000-0000-000000000003')],
+                null,
+                'desc',
+                2
+            ))),
+        ], $history);
+
+        $senderIds = $client->iterateSenderIds(['sort' => 'desc', 'limit' => 2, 'usable' => true]);
+        $ids = array_map(static fn (SenderId $senderId): string => $senderId->getId(), iterator_to_array($senderIds));
+
+        $this->assertSame([
+            '00000000-0000-0000-0000-000000000001',
+            '00000000-0000-0000-0000-000000000002',
+            '00000000-0000-0000-0000-000000000003',
+        ], $ids);
+        $this->assertCount(2, $history);
+        $this->assertSame('sort=desc&limit=2&usable=true', $history[0]['request']->getUri()->getQuery());
+        $this->assertSame(
+            'sort=desc&limit=2&usable=true&cursor=cursor-page-2',
+            $history[1]['request']->getUri()->getQuery()
+        );
+    }
+
+    public function testIterateSenderIdsFetchesPagesLazily(): void
+    {
+        $history = [];
+        $client = $this->createMockClient([
+            new Response(200, ['Content-Type' => 'application/json'], (string) json_encode(
+                self::senderIdsPage([self::senderIdRow('00000000-0000-0000-0000-000000000001')], 'cursor-page-2')
+            )),
+        ], $history);
+
+        $senderIds = $client->iterateSenderIds();
+        $this->assertSame([], $history);
+
+        $this->assertSame('00000000-0000-0000-0000-000000000001', $senderIds->current()->getId());
+        $this->assertCount(1, $history);
+    }
+
+    public function testIterateSenderIdsValidatesQueryWhenCalled(): void
+    {
+        $client = $this->createMockClient([]);
+
+        $this->expectException(RayoException::class);
+        $this->expectExceptionMessage("The 'limit' field must be from 1 to 100.");
+
+        $client->iterateSenderIds(['limit' => 101]);
     }
 
     /**

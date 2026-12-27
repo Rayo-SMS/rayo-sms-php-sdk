@@ -18,6 +18,9 @@ use Rayo\SmsSdk\Models\MessagesResponse;
 use Rayo\SmsSdk\Models\PreviewSmsRequest;
 use Rayo\SmsSdk\Models\PreviewSmsResponse;
 use Rayo\SmsSdk\Models\ScheduleStateChangeResponse;
+use Rayo\SmsSdk\Models\SenderId;
+use Rayo\SmsSdk\Models\SenderIdsQuery;
+use Rayo\SmsSdk\Models\SenderIdsResponse;
 use Rayo\SmsSdk\Models\SmsCreditSale;
 use Rayo\SmsSdk\Models\SmsCreditSalesQuery;
 use Rayo\SmsSdk\Models\SmsCreditSalesResponse;
@@ -113,7 +116,8 @@ class Client
      * for example because `fromLabel` is not one of your sender ids, or is not active or not confirmed, because any
      * of the names in `toGroup` is not one of your groups, because neither `toMobileNumber` nor `toGroup` has a
      * recipient, or because there is no `toGroup` and none of the numbers in `toMobileNumber` is valid.
-     * RayoException::getResultDescription() returns the reason.
+     * RayoException::getResultDescription() returns the reason. listSenderIds() tells you which sender ids
+     * you can use as `fromLabel`.
      *
      * When at least one number is valid, or there is a `toGroup`, the API sends to the valid numbers and records each
      * other one as a message with the status DeliveryStatus::FAILURE, which costs no credits. A number is not valid
@@ -268,6 +272,77 @@ class Client
         }
 
         throw new RayoException('Query must be an instance of SmsCreditSalesQuery or an associative array.');
+    }
+
+    /**
+     * List one page of the sender ids of your account (`GET /v1/sender_ids`), so that you know what you can send as
+     * `fromLabel` with sendSms(). With `usable` set to true, only the active and confirmed ones are returned.
+     *
+     * To get the next page, call again with the same query and the response's next cursor:
+     * `$query->withCursor($page->getNextCursor())`. iterateSenderIds() does this for you.
+     *
+     * @param SenderIdsQuery|array<string, mixed> $query SenderIdsQuery model or associative array with the optional
+     *                                                   keys sort, limit, usable, cursor
+     * @return SenderIdsResponse
+     * @throws RayoException
+     */
+    public function listSenderIds($query = []): SenderIdsResponse
+    {
+        $data = $this->request('GET', 'sender_ids', [
+            'query' => self::senderIdsQuery($query)->toArray(),
+        ]);
+
+        return SenderIdsResponse::fromArray($data);
+    }
+
+    /**
+     * Iterate over every sender id that matches the query, fetching the pages (`GET /v1/sender_ids`)
+     * one at a time as they are needed.
+     *
+     * @param SenderIdsQuery|array<string, mixed> $query SenderIdsQuery model or associative array; see listSenderIds()
+     * @return Generator<int, SenderId, mixed, void>
+     * @throws RayoException On an invalid query when called, and on a failed page request while iterating.
+     */
+    public function iterateSenderIds($query = []): Generator
+    {
+        // Validate now rather than when iteration starts.
+        return $this->iterateSenderIdPages(self::senderIdsQuery($query));
+    }
+
+    /**
+     * @return Generator<int, SenderId, mixed, void>
+     * @throws RayoException
+     */
+    private function iterateSenderIdPages(SenderIdsQuery $pageQuery): Generator
+    {
+        do {
+            $page = $this->listSenderIds($pageQuery);
+            foreach ($page->getSenderIds() as $senderId) {
+                yield $senderId;
+            }
+
+            $nextCursor = $page->getNextCursor();
+            if ($nextCursor !== null) {
+                $pageQuery = $pageQuery->withCursor($nextCursor);
+            }
+        } while ($nextCursor !== null);
+    }
+
+    /**
+     * @param mixed $query
+     * @throws RayoException
+     */
+    private static function senderIdsQuery($query): SenderIdsQuery
+    {
+        if ($query instanceof SenderIdsQuery) {
+            return $query;
+        }
+
+        if (is_array($query)) {
+            return SenderIdsQuery::fromArray($query);
+        }
+
+        throw new RayoException('Query must be an instance of SenderIdsQuery or an associative array.');
     }
 
     /**

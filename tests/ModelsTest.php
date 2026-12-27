@@ -19,6 +19,9 @@ use Rayo\SmsSdk\Models\MessagesResponse;
 use Rayo\SmsSdk\Models\PreviewSmsRequest;
 use Rayo\SmsSdk\Models\PreviewSmsResponse;
 use Rayo\SmsSdk\Models\ScheduleStateChangeResponse;
+use Rayo\SmsSdk\Models\SenderId;
+use Rayo\SmsSdk\Models\SenderIdsQuery;
+use Rayo\SmsSdk\Models\SenderIdsResponse;
 use Rayo\SmsSdk\Models\SmsCreditSale;
 use Rayo\SmsSdk\Models\SmsCreditSalesQuery;
 use Rayo\SmsSdk\Models\SmsCreditSalesResponse;
@@ -743,6 +746,172 @@ class ModelsTest extends TestCase
 
         $this->expectException(RayoException::class);
         $this->expectExceptionMessage('SmsCreditSalesResponse is immutable.');
+        unset($response['requestId']);
+    }
+
+    public function testSenderIdsQueryOmitsUnsetParameters(): void
+    {
+        $this->assertSame([], (new SenderIdsQuery())->toArray());
+        $this->assertSame([], SenderIdsQuery::fromArray([])->toArray());
+        $this->assertSame(
+            ['usable' => 'false'],
+            SenderIdsQuery::fromArray(['sort' => null, 'limit' => null, 'usable' => false])->toArray()
+        );
+    }
+
+    public function testSenderIdsQuerySerializesEveryParameter(): void
+    {
+        $query = new SenderIdsQuery(
+            sort: SenderIdsQuery::SORT_DESC,
+            limit: SenderIdsQuery::MAX_LIMIT,
+            usable: true,
+            cursor: ' cursor-page-2 '
+        );
+
+        $expected = ['sort' => 'desc', 'limit' => '100', 'usable' => 'true', 'cursor' => 'cursor-page-2'];
+        $this->assertSame($expected, $query->toArray());
+        $this->assertSame($expected, $query->jsonSerialize());
+        $this->assertSame('desc', $query->getSort());
+        $this->assertSame(100, $query->getLimit());
+        $this->assertTrue($query->getUsable());
+        $this->assertSame('cursor-page-2', $query->getCursor());
+    }
+
+    public function testSenderIdsQueryWithCursorKeepsSortAndFilters(): void
+    {
+        $query = new SenderIdsQuery(sort: 'desc', limit: 10, usable: false);
+        $next = $query->withCursor('cursor-page-2');
+
+        $this->assertNull($query->getCursor());
+        $this->assertSame([
+            'sort'   => 'desc',
+            'limit'  => '10',
+            'usable' => 'false',
+            'cursor' => 'cursor-page-2',
+        ], $next->toArray());
+        $this->assertNull($next->withCursor(null)->getCursor());
+    }
+
+    /**
+     * @return array<string, array{array<string, mixed>, string}>
+     */
+    public static function invalidSenderIdsQueryProvider(): array
+    {
+        $limitError = "The 'limit' field must be from 1 to 100.";
+
+        return [
+            'unknown sort'      => [['sort' => 'newest'], "The 'sort' field must be 'asc' or 'desc'."],
+            'non-string sort'   => [['sort' => 1], "The 'sort' field must be a string."],
+            'limit zero'        => [['limit' => 0], $limitError],
+            'limit over 100'    => [['limit' => 101], $limitError],
+            'string limit'      => [['limit' => '25'], "The 'limit' field must be an integer."],
+            'string usable'     => [['usable' => 'true'], "The 'usable' field must be a boolean."],
+            'integer usable'    => [['usable' => 1], "The 'usable' field must be a boolean."],
+            'empty cursor'      => [['cursor' => '  '], "The 'cursor' field cannot be empty."],
+            'non-string cursor' => [['cursor' => 2], "The 'cursor' field must be a string."],
+            'unknown field'     => [['dateFrom' => '2026-12-01T00:00:00Z'], 'Unexpected sender ids query field: dateFrom.'],
+            'unknown fields'    => [['page' => 2, 'q' => 'x'], 'Unexpected sender ids query fields: page, q.'],
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $data
+     */
+    #[DataProvider('invalidSenderIdsQueryProvider')]
+    public function testSenderIdsQueryRejectsInvalidParameters(array $data, string $message): void
+    {
+        $this->expectException(RayoException::class);
+        $this->expectExceptionMessage($message);
+
+        SenderIdsQuery::fromArray($data);
+    }
+
+    public function testSenderId(): void
+    {
+        $data = [
+            'id'                      => '01a230ac-54d0-7c3a-9b1e-5f0e8a3d2c71',
+            'label'                   => 'MYBRAND',
+            'type'                    => 'text',
+            'usable'                  => true,
+            'active'                  => true,
+            'confirmationState'       => 'confirmed',
+            'createdAtUtc'            => '2026-12-01T08:15:30Z',
+            'createdAtInUserTimeZone' => '2026-12-01T10:15:30+02:00',
+        ];
+
+        $senderId = SenderId::fromArray($data);
+
+        $this->assertSame('01a230ac-54d0-7c3a-9b1e-5f0e8a3d2c71', $senderId->getId());
+        $this->assertSame('MYBRAND', $senderId->getLabel());
+        $this->assertSame(SenderId::TYPE_TEXT, $senderId->getType());
+        $this->assertTrue($senderId->isUsable());
+        $this->assertTrue($senderId->isActive());
+        $this->assertSame(SenderId::CONFIRMATION_STATE_CONFIRMED, $senderId->getConfirmationState());
+        $this->assertSame('2026-12-01T08:15:30Z', $senderId->getCreatedAtUtc());
+        $this->assertSame('2026-12-01T10:15:30+02:00', $senderId->getCreatedAtInUserTimeZone());
+        $this->assertSame($data, $senderId->toArray());
+        $this->assertSame($data, $senderId->jsonSerialize());
+        $this->assertSame('MYBRAND', $senderId['label']);
+        $this->assertTrue(isset($senderId['usable']));
+    }
+
+    #[TestWith([true, 'pending_confirmation', SenderId::CONFIRMATION_STATE_PENDING_CONFIRMATION])]
+    #[TestWith([true, 'expired', SenderId::CONFIRMATION_STATE_EXPIRED])]
+    #[TestWith([false, 'confirmed', SenderId::CONFIRMATION_STATE_CONFIRMED])]
+    public function testSenderIdThatIsNotUsable(bool $active, string $confirmationState, string $constant): void
+    {
+        $senderId = SenderId::fromArray([
+            'label'             => '306900000001',
+            'type'              => 'mobile_number',
+            'usable'            => false,
+            'active'            => $active,
+            'confirmationState' => $confirmationState,
+        ]);
+
+        // The label is a string, even when it has only digits.
+        $this->assertSame('306900000001', $senderId->getLabel());
+        $this->assertSame(SenderId::TYPE_MOBILE_NUMBER, $senderId->getType());
+        $this->assertFalse($senderId->isUsable());
+        $this->assertSame($active, $senderId->isActive());
+        $this->assertSame($constant, $senderId->getConfirmationState());
+    }
+
+    public function testSenderIdsResponseOnLastPage(): void
+    {
+        $response = SenderIdsResponse::fromArray([
+            'requestId'  => 'req-1',
+            'timeZone'   => 'Europe/Athens',
+            'senderIds'  => [['id' => 'a'], 'not-a-sender-id', ['id' => 'b']],
+            'pagination' => ['limit' => 100, 'sort' => 'desc', 'hasMore' => false, 'nextCursor' => null],
+        ]);
+
+        $this->assertSame('req-1', $response->getRequestId());
+        $this->assertSame('Europe/Athens', $response->getTimeZone());
+        $this->assertSame(['a', 'b'], array_map(
+            static fn (SenderId $senderId): string => $senderId->getId(),
+            $response->getSenderIds()
+        ));
+        $this->assertSame(100, $response->getLimit());
+        $this->assertSame('desc', $response->getSort());
+        $this->assertFalse($response->hasMore());
+        $this->assertNull($response->getNextCursor());
+        $this->assertSame(100, $response['pagination']['limit']);
+    }
+
+    public function testImmutabilityOnSenderIdModels(): void
+    {
+        $senderId = new SenderId(['id' => 'a']);
+        $response = new SenderIdsResponse(['requestId' => 'req-1']);
+
+        try {
+            $senderId['id'] = 'b';
+            $this->fail('Expected RayoException to be thrown.');
+        } catch (RayoException $e) {
+            $this->assertSame('SenderId is immutable.', $e->getMessage());
+        }
+
+        $this->expectException(RayoException::class);
+        $this->expectExceptionMessage('SenderIdsResponse is immutable.');
         unset($response['requestId']);
     }
 

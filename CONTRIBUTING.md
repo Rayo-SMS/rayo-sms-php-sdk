@@ -83,6 +83,9 @@ The `composer:2` tag pins only the Composer version: the PHP inside it is whatev
 │   │   ├── PreviewSmsResponse.php         # POST /v1/preview_sms response model
 │   │   ├── SmsDeliveryStatusItem.php      # GET /v1/check_status item model
 │   │   ├── ScheduleStateChangeResponse.php # PUT /v1/sms_request_schedules/{id}/disable|enable response model
+│   │   ├── SenderId.php                   # GET /v1/sender_ids sender id (item) model
+│   │   ├── SenderIdsQuery.php             # GET /v1/sender_ids query parameters model
+│   │   ├── SenderIdsResponse.php          # GET /v1/sender_ids page response model
 │   │   ├── SmsCreditSale.php              # GET /v1/sms_credit_sales order (item) model
 │   │   ├── SmsCreditSalesQuery.php        # GET /v1/sms_credit_sales query parameters model
 │   │   ├── SmsCreditSalesResponse.php     # GET /v1/sms_credit_sales page response model
