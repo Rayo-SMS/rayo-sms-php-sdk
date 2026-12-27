@@ -44,7 +44,10 @@ try {
 
     echo 'SMS Sent! Server Request ID: ' . $response->getSmsServerRequestId() . PHP_EOL;
 } catch (RayoException $e) {
-    echo 'Error (' . $e->getStatusCode() . '): ' . $e->getMessage() . PHP_EOL;
+    // getErrorMessage() is null when the API gave no error, e.g. for a network error or a field that the SDK rejects.
+    // Don't log getMessage() for every error: it can contain mobile numbers (see Error Handling).
+    $status = $e->getStatusCode() ?? 'no HTTP status';
+    echo 'Error (' . $status . '): ' . ($e->getErrorMessage() ?? $e->getMessage()) . PHP_EOL;
 }
 ```
 
@@ -626,6 +629,10 @@ try {
     $errorPayload      = $e->getErrorPayload();      // Full decoded JSON array (if any)
 }
 ```
+
+**Mobile numbers in errors:** take care with what you log or send to an error tracker. When `sendSms()` is refused because no mobile number is valid, the API names up to 10 of the numbers in its description of the error. So `getMessage()`, `getResultDescription()`, `getErrorPayload()` and `getRawResponseBody()` can contain mobile numbers of your recipients. Log `getStatusCode()` and `getErrorMessage()` instead.
+
+`getErrorMessage()` is `null` when the API gave no error: for a network error, a response without a JSON error, or a request that the SDK itself rejects. For `sendSms()`, you can then use `getMessage()`, as the [Quick Start](#quick-start) does. For `listMessages()` and `iterateMessages()` with a `mobileNumber` filter, don't log it: the message of a network error, also in `getPrevious()`, contains the URL of the request, with the number.
 
 Decide what to do from the HTTP status, not from the message:
 

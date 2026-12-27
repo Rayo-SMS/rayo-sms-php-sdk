@@ -25,6 +25,9 @@ reads; `composer.json` carries no `version` field.
   - `Client::sendSms()`, with or without a `schedule`, throws a `RayoException` with status `422` when there is no
     `toGroup` and none of the numbers is valid, where it used to return a successful response. Nothing is sent or
     scheduled, and `RayoException::getResultDescription()` returns the numbers and the reasons.
+  - **Check what you log:** for such a `422`, `getMessage()`, `getResultDescription()`, `getErrorPayload()` and
+    `getRawResponseBody()` of `RayoException` can contain mobile numbers of your recipients. Log `getStatusCode()` and
+    `getErrorMessage()` instead. The Quick Start example of the README, which printed `getMessage()`, now does this.
   - When at least one number is valid, or there is a `toGroup`, `Client::sendSms()` returns a successful response, as
     before. The API sends to the valid numbers, and records each other one as a message with the status `failure`, which
     costs no credits. So `DeliveryStatus::FAILURE` no longer means only that the API tried to send the message and
