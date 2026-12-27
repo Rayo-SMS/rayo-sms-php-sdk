@@ -8,6 +8,8 @@ reads; `composer.json` carries no `version` field.
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-12-27
+
 ### Added
 
 - List the sender IDs of your account (`GET /v1/sender_ids`), so that you know what you can send as `fromLabel`, with
@@ -148,7 +150,8 @@ PHP releases `~8.2.35 || ~8.3.36 || ~8.4.27 || ~8.5.12`.
     returns `null` for them.
   - `WebhookSignatureVerifier` verifies their HMAC-SHA256 signatures.
 
-[Unreleased]: https://github.com/Rayo-SMS/rayo-sms-php-sdk/compare/v2.2.0...HEAD
+[Unreleased]: https://github.com/Rayo-SMS/rayo-sms-php-sdk/compare/v2.3.0...HEAD
+[2.3.0]: https://github.com/Rayo-SMS/rayo-sms-php-sdk/compare/v2.2.0...v2.3.0
 [2.2.0]: https://github.com/Rayo-SMS/rayo-sms-php-sdk/compare/v2.1.1...v2.2.0
 [2.1.1]: https://github.com/Rayo-SMS/rayo-sms-php-sdk/compare/v2.1.0...v2.1.1
 [2.1.0]: https://github.com/Rayo-SMS/rayo-sms-php-sdk/compare/v2.0.0...v2.1.0
