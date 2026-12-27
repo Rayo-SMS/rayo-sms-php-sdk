@@ -546,7 +546,8 @@ Each `Message` has:
 - `getId()`: the message's id, which the delivery status callback sends as `internalSmsOutDeliveryId`.
 - `getSmsServerRequestId()`: the id of the request that sent it, or `null` for some messages sent before June 2016.
 - `getSmsRequestScheduleId()`: the schedule that sent it, or `null` if it was not scheduled.
-- `getClientRequestId()`, `getSenderId()`, `getMobileNumber()`, `getStatus()` and `getErrorDescription()`.
+- `getSenderId()`: the label that the SMS was sent from, as it was given in `fromLabel`. To find its [sender ID](#8-listing-sender-ids-get-v1sender_ids), compare it with `SenderId::getLabel()`, not with `SenderId::getId()`, and ignore the letter case, as the API does.
+- `getClientRequestId()`, `getMobileNumber()`, `getStatus()` and `getErrorDescription()`.
 - `getCredits()`: the credits charged, which stay `0` until the message has been sent out (`sent`, `delivered`, `not_delivered`, `unknown_delivery`).
 - `getCreatedAtUtc()`, `getCreatedAtInUserTimeZone()`, `getLastStatusUpdatedAtUtc()` and `getLastStatusUpdatedAtInUserTimeZone()`.
 - `isDelivered()` and `isFinalStatus()`.
@@ -650,6 +651,8 @@ $mobileNumber = $callback->getMobileNumber();
 The callback leaves out `clientRequestId` when the SMS was sent without one, and `errorDescription` when no error description has been recorded; `getClientRequestId()` and `getErrorDescription()` then return `null`.
 
 Every id in the callback is a string. `getSmsServerRequestId()` is the UUID that `sendSms()` returned, and `getInternalSmsOutDeliveryId()` is the UUID of the message, the same as `Message::getId()` from `listMessages()`. Callbacks used to send these ids as JSON numbers; store them as strings.
+
+`getSenderId()` is not one of these UUIDs: it returns the label that the SMS was sent from, the same as `Message::getSenderId()`. Compare it with `SenderId::getLabel()`, not with `SenderId::getId()`, and ignore the letter case.
 
 The callback's timestamps are:
 

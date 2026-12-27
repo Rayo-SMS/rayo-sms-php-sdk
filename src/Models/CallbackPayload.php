@@ -112,6 +112,10 @@ class CallbackPayload implements ArrayAccess, JsonSerializable
         return $this->internalSmsOutDeliveryId;
     }
 
+    /**
+     * The label that the SMS was sent from, as it was given in `fromLabel`. To find its sender id, compare it with
+     * SenderId::getLabel(), not with SenderId::getId(), and ignore the letter case, as the API does.
+     */
     public function getSenderId(): string
     {
         return $this->senderId;
