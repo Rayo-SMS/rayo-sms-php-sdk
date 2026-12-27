@@ -117,6 +117,10 @@ class CallbackPayload implements ArrayAccess, JsonSerializable
         return $this->senderId;
     }
 
+    /**
+     * The mobile number that the SMS was sent to. When the API couldn't send to it, because it isn't valid or its
+     * country is not supported, it is as you gave it, without spaces and punctuation, so it can start with `+` or `00`.
+     */
     public function getMobileNumber(): string
     {
         return $this->mobileNumber;

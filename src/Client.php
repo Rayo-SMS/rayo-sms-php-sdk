@@ -111,8 +111,14 @@ class Client
      *
      * A RayoException with status `422` means that the API refused the request, and no SMS is sent or scheduled:
      * for example because `fromLabel` is not one of your sender ids, or is not active or not confirmed, because any
-     * of the names in `toGroup` is not one of your groups, or because neither `toMobileNumber` nor `toGroup` has a
-     * recipient. RayoException::getResultDescription() returns the reason.
+     * of the names in `toGroup` is not one of your groups, because neither `toMobileNumber` nor `toGroup` has a
+     * recipient, or because there is no `toGroup` and none of the numbers in `toMobileNumber` is valid.
+     * RayoException::getResultDescription() returns the reason.
+     *
+     * When at least one number is valid, or there is a `toGroup`, the API sends to the valid numbers and records each
+     * other one as a message with the status DeliveryStatus::FAILURE, which costs no credits. A number is not valid
+     * when it starts with `+` or `00` and doesn't have the country code of a country that the API supports, or when it
+     * is too short or too long.
      *
      * @param SmsRequest|array<string, mixed> $payload SmsRequest model or associative array with keys:
      *                                                 fromLabel, smsBody, toMobileNumber, toGroup,
@@ -348,8 +354,7 @@ class Client
      *
      * A 404 (`RayoException::getStatusCode()`) doesn't always mean the id is wrong. It also comes back while the
      * request is still being processed or is scheduled for later, which pass, and for good when the request
-     * produced no messages (e.g. a duplicate of a message sent recently, an invalid number, or a group with no
-     * valid contacts).
+     * produced no messages (e.g. a duplicate of a message sent recently, or a group with no contacts).
      *
      * @param string|null $smsServerRequestId Server-generated request UUID returned when sending an SMS.
      * @param string|null $clientRequestId    Client-assigned request ID provided when sending an SMS.

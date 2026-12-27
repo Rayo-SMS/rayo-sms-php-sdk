@@ -284,6 +284,9 @@ class ClientTest extends TestCase
         $scheduleError = 'Cannot create the SMS Request Schedule';
         $recipientsError = 'Recipients are missing';
         $recipientsDescription = 'ERROR: at least one of toMobileNumber and toGroup must have a recipient';
+        $invalidError = 'Recipients are invalid';
+        $invalidDescription = 'ERROR: toMobileNumber has no mobile number that we can send to: '
+            . '+33639980001 (The country of the mobile number is not supported), 30690 (It is not a valid mobile number)';
 
         return [
             'schedule to an unknown group' => [
@@ -310,6 +313,16 @@ class ClientTest extends TestCase
                 ['toMobileNumber' => ';,', 'toGroup' => ';'],
                 $recipientsError,
                 $recipientsDescription,
+            ],
+            'schedule without any valid mobile number' => [
+                ['toMobileNumber' => '+33639980001;30690', 'schedule' => $schedule],
+                $invalidError,
+                $invalidDescription,
+            ],
+            'immediate send without any valid mobile number' => [
+                ['toMobileNumber' => '+33639980001;30690'],
+                $invalidError,
+                $invalidDescription,
             ],
         ];
     }

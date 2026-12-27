@@ -491,6 +491,32 @@ class ModelsTest extends TestCase
         $this->assertSame('sent', $fromJson->getStatus());
     }
 
+    /**
+     * The API never tried to send to these numbers, and returns them as they were given.
+     */
+    #[TestWith(['+33639980001', 'The country of the mobile number is not supported'])]
+    #[TestWith(['0033639980001', 'The country of the mobile number is not supported'])]
+    #[TestWith(['30690', 'It is not a valid mobile number'])]
+    public function testFailureOfInvalidMobileNumberKeepsNumberAsGiven(string $mobileNumber, string $reason): void
+    {
+        $data = ['mobileNumber' => $mobileNumber, 'status' => 'failure', 'errorDescription' => $reason];
+
+        $callback = CallbackPayload::fromJson((string) json_encode($data));
+        $message = Message::fromArray($data + ['credits' => 0.0]);
+        $statusItem = SmsDeliveryStatusItem::fromArray(['mobileNumber' => $mobileNumber, 'status' => 'failure']);
+
+        foreach ([$callback, $message, $statusItem] as $item) {
+            $this->assertSame($mobileNumber, $item->getMobileNumber());
+            $this->assertSame(DeliveryStatus::FAILURE, $item->getStatus());
+            $this->assertTrue($item->isFinalStatus());
+            $this->assertFalse($item->isDelivered());
+        }
+
+        $this->assertSame($reason, $callback->getErrorDescription());
+        $this->assertSame($reason, $message->getErrorDescription());
+        $this->assertSame(0.0, $message->getCredits());
+    }
+
     public function testCallbackPayloadReturnsLegacyNumericIdsAsStrings(): void
     {
         // Callbacks sent before the ids became UUIDs carried them as JSON numbers.

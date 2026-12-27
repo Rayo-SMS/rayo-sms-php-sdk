@@ -70,7 +70,8 @@ The API refuses the whole request, and sends no SMS to anyone, when:
 
 - `fromLabel` is not one of your sender IDs, or is one that is not active or not confirmed;
 - any of the names in `toGroup` is not one of your groups;
-- neither `toMobileNumber` nor `toGroup` has a recipient, for example because they have only separators.
+- neither `toMobileNumber` nor `toGroup` has a recipient, for example because they have only separators;
+- there is no `toGroup`, and none of the numbers in `toMobileNumber` is valid (see [Invalid Mobile Numbers](#invalid-mobile-numbers)).
 
 `sendSms()` then throws a `RayoException` with HTTP status `422`, and `getResultDescription()` returns the reason. The SDK itself rejects a missing or blank `fromLabel` or `smsBody`, an `smsBody` of more than 1000 characters, and a request with both `toMobileNumber` and `toGroup` missing or blank, before any request is sent. A group that has no contacts is accepted, although nothing is sent to it.
 
@@ -113,6 +114,20 @@ $request = new SmsRequest(
 
 $response = $client->sendSms($request);
 ```
+
+#### Invalid Mobile Numbers
+
+The API can't send to a mobile number:
+
+- that starts with `+` or `00` and doesn't have the country code of a country that it supports;
+- or that is too short or too long, counting its country code. The API adds the country code of your account to a number that doesn't have one.
+
+A number like that doesn't stop the others:
+
+- When at least one other number is valid, or there is a `toGroup`, `sendSms()` returns a successful response. The API sends to the valid numbers, and records each other one as a message with the status `failure` (`DeliveryStatus::FAILURE`), which costs no credits. A schedule does the same every time it runs.
+- When no number is valid and there is no `toGroup`, `sendSms()` throws a `RayoException` with HTTP status `422`, and nothing is sent or scheduled. `getResultDescription()` returns the numbers and the reasons.
+
+You find these failures with [`listMessages()`](#8-listing-messages-get-v1messages), [`checkStatus()`](#9-checking-sms-delivery-status-get-v1check_status) and the [delivery status callback](#10-verifying-webhook-delivery-callbacks). Their `getMobileNumber()` returns the number as you gave it, without spaces and punctuation, so it can start with `+` or `00`. In the messages and the callback, `getErrorDescription()` returns the reason.
 
 #### Choosing the Callback That Receives the Delivery Statuses
 
@@ -507,7 +522,7 @@ foreach ($deliveries as $item) {
 
 - A `clientRequestId` doesn't have to be unique. If you sent more than one SMS request with it (e.g. a resend, or each run of a recurring schedule), you get back the messages of all of them; tell them apart by `getSmsServerRequestId()`.
 - `getClientRequestId()` returns `null` for a request sent without a `clientRequestId`.
-- A `RayoException` with status `404` doesn't always mean the id is wrong. It also comes back while the request is still being processed or while it is scheduled for later; try again later. It stays `404` for good when the request produced no messages, e.g. a duplicate of a message you sent recently, an invalid number, or a group with no valid contacts.
+- A `RayoException` with status `404` doesn't always mean the id is wrong. It also comes back while the request is still being processed or while it is scheduled for later; try again later. It stays `404` for good when the request produced no messages, e.g. a duplicate of a message you sent recently, or a group with no contacts.
 
 #### Possible Delivery Status Values (`Rayo\SmsSdk\Models\DeliveryStatus`)
 
@@ -516,7 +531,7 @@ foreach ($deliveries as $item) {
 | `DeliveryStatus::NEW` | `new` | Initial status |
 | `DeliveryStatus::TEMP_LOCKED` | `temp_locked` | Internal processing status |
 | `DeliveryStatus::PROCESSING_ERROR` | `processing_error` | Failed to process the request; will not retry |
-| `DeliveryStatus::FAILURE` | `failure` | Retried multiple times and failed |
+| `DeliveryStatus::FAILURE` | `failure` | Retried multiple times and failed, or never tried, because the mobile number is [not valid or its country is not supported](#invalid-mobile-numbers) |
 | `DeliveryStatus::SENT` | `sent` | Message left the network |
 | `DeliveryStatus::ERROR` | `error` | Temporary error; will retry |
 | `DeliveryStatus::DELIVERED` | `delivered` | Delivered to the handset |
